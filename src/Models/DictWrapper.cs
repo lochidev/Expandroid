@@ -29,6 +29,8 @@ namespace Expandroid.Models
             Word = og.Word;
             Form = og.Form;
             Form_Fields = og.Form_Fields;
+            Left_Word = og.Left_Word;
+            Right_Word = og.Right_Word;
         }
         public string Trigger { get; set; }
         public string Replace { get; set; }
@@ -37,6 +39,9 @@ namespace Expandroid.Models
         public string Form { get; set; }
         public Dictionary<string, FormOption> Form_Fields { get; set; }
         public bool Word { get; set; } = false;
+        // espanso's one-sided boundaries (issue #69). Serialised as left_word / right_word in YAML.
+        public bool Left_Word { get; set; } = false;
+        public bool Right_Word { get; set; } = false;
     }
     public class Var
     {

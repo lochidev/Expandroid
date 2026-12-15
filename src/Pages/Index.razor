@@ -61,9 +61,14 @@
             </MudPaper>
             <MudPaper class="mt-2">
 
-                <div class="d-flex justify-center">
+                <div class="d-flex justify-center flex-wrap">
                     <MudCheckBox @bind-Value="currentMatch.Word" Label="Word" />
+                    <MudCheckBox @bind-Value="currentMatch.Left_Word" Label="Left word" Disabled="@currentMatch.Word" />
+                    <MudCheckBox @bind-Value="currentMatch.Right_Word" Label="Right word" Disabled="@currentMatch.Word" />
                 </div>
+                <MudText Typo="Typo.caption" Class="px-2 pb-2" Align="Align.Center">
+                    Word: needs a space or new line on both sides of the trigger. Left/Right word: only on that side.
+                </MudText>
             </MudPaper>
             <MudExpansionPanels Elevation="0" class="mt-2">
                 <MudExpansionPanel Text="Templates" MaxHeight="1000">
@@ -718,6 +723,9 @@
     {
         currentMatch.Trigger = item.Value.Trigger;
         currentMatch.Replace = item.Value.Replace;
+        currentMatch.Word = item.Value.Word;
+        currentMatch.Left_Word = item.Value.Left_Word;
+        currentMatch.Right_Word = item.Value.Right_Word;
         if (item.Value.Vars is not null)
         {
             currentMatch.Vars = item.Value.Vars;
