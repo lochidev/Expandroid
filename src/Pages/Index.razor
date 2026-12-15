@@ -428,7 +428,46 @@
                 ImportConfigFromFile();
                 StateHasChanged();
             }
+            else if (cmd == "_")
+            {
+                // The service sends "_" when it (re)connects. A new instance only knows keywords.json,
+                // so hand it what this screen shows, including edits that were not saved yet.
+                _ = InvokeAsync(ResyncService);
+            }
         });
+    }
+    // Sends the rules shown on this screen to a (re)connected service: Remove for rules deleted
+    // since the last save (they are still in keywords.json), Add for everything else.
+    private void ResyncService()
+    {
+        if (!canTextExpand || dict is null)
+        {
+            return;
+        }
+        try
+        {
+            if (File.Exists(AppSettings.DictPath))
+            {
+                using var stream = File.OpenRead(AppSettings.DictPath);
+                var saved = JsonSerializer.Deserialize<Dictionary<string, Match>>(stream);
+                foreach (var item in saved ?? new())
+                {
+                    if (!dict.ContainsKey(item.Key))
+                    {
+                        SendMessage("Remove", item.Value);
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // the saved file is only used to find deletions; the adds below still run
+        }
+        foreach (var item in dict)
+        {
+            SendMessage("Add", item.Value);
+        }
+        WeakReferenceMessenger.Default.Send(new AcGlobalsMessage(globalVars));
     }
     private void ImportConfigFromFile()
     {

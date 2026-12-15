@@ -908,6 +908,16 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
         }
     }
 
+    // Android re-creates the service when it rebinds it (service switched off and on, process
+    // restarted, an automation tool connecting). Without this the old instance stayed registered
+    // with WeakReferenceMessenger, kept its own copy of the rules and kept answering the app's
+    // messages, so instances piled up.
+    public override void OnDestroy()
+    {
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+        base.OnDestroy();
+    }
+
     public override bool OnUnbind(Intent intent)
     {
         try
