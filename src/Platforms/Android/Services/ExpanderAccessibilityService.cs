@@ -53,6 +53,14 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
     // still shows exactly that text (the late-applied SetText case); once the user has typed
     // anything, a "$|$" in the field is just text.
     private string _cursorPendingText = null;
+    // Issue #50: some editors (web views / rich-text, e.g. Notesnook) apply ACTION_SET_TEXT late and
+    // put the caret back at position 0, so the next keystroke lands at the start of the field.
+    // After an expansion we remember the text we wrote and where the caret belongs, and place the
+    // caret once more on the follow-up event if the field still shows exactly that text.
+    private const double CaretRetryWindowMs = 3000;
+    private string _caretRetryText = null;
+    private int _caretRetryPos = -1;
+    private DateTime _caretRetryUntil = DateTime.MinValue;
 
     public override void OnCreate()
     {
@@ -412,6 +420,12 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             {
                 return;
             }
+            // Issue #50: follow-up event for our own SetText -> put the caret back where it belongs.
+            if (_caretRetryText is not null && expansionStr == _caretRetryText && DateTime.UtcNow <= _caretRetryUntil)
+            {
+                RetryCaret(e, _caretRetryPos);
+                _caretRetryText = null;
+            }
 
             string original = expansionStr; //not modified
             CheckAndUpdateCursorArgs(expansionStr, sendIfCursorFound: true, e);
@@ -732,6 +746,13 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                 _cursorPendingUntil = DateTime.UtcNow.AddMilliseconds(CursorPendingWindowMs);
                 _cursorPendingText = og;
             }
+            // Issue #50: remember where the caret belongs (markers are handled by #61's path above).
+            if (!og.Contains(CursorStr))
+            {
+                _caretRetryText = og;
+                _caretRetryPos = _caretAfterExpansion >= 0 && _caretAfterExpansion <= og.Length ? _caretAfterExpansion : og.Length;
+                _caretRetryUntil = DateTime.UtcNow.AddMilliseconds(CaretRetryWindowMs);
+            }
 
             // --------------------------------------------------
             // REFRESH + CURSOR HANDLING
@@ -763,6 +784,38 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
         finally
         {
             // Crucial: Prevent JNI leaks by disposing nodes allocated in this scope
+            node?.Dispose();
+            root?.Dispose();
+        }
+    }
+
+    // Issue #50: place the caret on the event's field (or the focused field when the event has none).
+    private void RetryCaret(AccessibilityEvent e, int position)
+    {
+        AccessibilityNodeInfo node = null;
+        AccessibilityNodeInfo root = null;
+        try
+        {
+            node = e?.Source;
+            if (node == null)
+            {
+                root = RootInActiveWindow;
+                node = root == null ? null : FindFocusedEditText(root);
+            }
+            if (node == null)
+            {
+                return;
+            }
+            var args = new Bundle();
+            args.PutInt(AccessibilityNodeInfo.ActionArgumentSelectionStartInt, position);
+            args.PutInt(AccessibilityNodeInfo.ActionArgumentSelectionEndInt, position);
+            _ = node.PerformAction(Android.Views.Accessibility.Action.SetSelection, args);
+        }
+        catch (Exception)
+        {
+        }
+        finally
+        {
             node?.Dispose();
             root?.Dispose();
         }
