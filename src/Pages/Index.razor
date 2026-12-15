@@ -217,6 +217,26 @@
         </MudTabs>
         </div>
     </MudTabPanel>
+    @* Issue #11: version number and project links (no payment links, see the issue thread). *@
+    <MudTabPanel Text="About">
+        <div class="mt-2">
+            <MudSimpleTable Dense="true" Elevation="0">
+                <tbody>
+                    <tr><td>Version</td><td>@AppInfo.Current.VersionString</td></tr>
+                    <tr><td>Build (versionCode)</td><td>@AppInfo.Current.BuildString</td></tr>
+                    <tr><td>Package</td><td>@AppInfo.Current.PackageName</td></tr>
+                    <tr><td>Android</td><td>@DeviceInfo.Current.VersionString</td></tr>
+                </tbody>
+            </MudSimpleTable>
+            <MudText Typo="Typo.caption" Class="mt-2 d-block">Include these details when you report a bug.</MudText>
+            <MudStack Class="mt-3" Spacing="2">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => OpenLinkAsync(RepoUrl + "/releases"))">Releases &amp; changelog</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => OpenLinkAsync(RepoUrl + "/issues"))">Report a bug / request a feature</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => OpenLinkAsync(RepoUrl + "/blob/main/examples/config.yml"))">Example config</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => OpenLinkAsync(RepoUrl))">Source code</MudButton>
+            </MudStack>
+        </div>
+    </MudTabPanel>
 </MudTabs>
 
 @code {
@@ -723,6 +743,18 @@
             currentMatch.Vars = item.Value.Vars;
         }
         StateHasChanged();
+    }
+    private const string RepoUrl = "https://github.com/lochidev/Expandroid";
+    private async Task OpenLinkAsync(string url)
+    {
+        try
+        {
+            await Launcher.Default.OpenAsync(new Uri(url));
+        }
+        catch (Exception e)
+        {
+            await dialogService.DisplayConfirmAsync("Could not open link", url + Environment.NewLine + e.Message);
+        }
     }
     private void AdjustLazyLoad()
     {
