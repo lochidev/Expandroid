@@ -38,6 +38,9 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
     private string formKey = "";
     private bool skipNextFormEvent = false;
     private int skipCount = 0;
+    // Issue #38: caret position to restore after an expansion made in the middle of the text
+    // (-1 = default behaviour: caret at the "$|$" marker or at the end).
+    private int _caretAfterExpansion = -1;
 
     public override void OnCreate()
     {
@@ -404,6 +407,16 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             bool send = false;
             bool storeOriginal = true;
             string text = arr[^1];
+            // Issue #38 (fixed in 7.1.0, lost in the 7.3 rewrite): when the caret is inside the
+            // text, the trigger is the word just before the caret, not the last word of the field.
+            int caret = GetCaretPosition(e);
+            bool caretInside = caret > 0 && caret < expansionStr.Length;
+            if (caretInside)
+            {
+                string[] beforeCaret = expansionStr[..caret].Split(_separators, StringSplitOptions.RemoveEmptyEntries);
+                text = beforeCaret.Length > 0 ? beforeCaret[^1] : "";
+            }
+            _caretAfterExpansion = -1;
             if (previousOriginal == original)
             {
                 return;
@@ -441,6 +454,11 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                 // every later occurrence too, and word-boundary checks looked at the wrong spot.
                 // The last occurrence is always the token being typed.
                 triggerIndex = expansionStr.LastIndexOf(text);
+                // Issue #38: typed in the middle -> the occurrence just before the caret.
+                if (caretInside)
+                {
+                    triggerIndex = expansionStr[..caret].LastIndexOf(text);
+                }
                 // echo, random, clipboard and date only supported
                 if (match.Word)
                 {
@@ -606,6 +624,14 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                     {
                         string end = expansionStr[triggerIndex..].Replace(text, replace);
                         expansionStr = expansionStr[..triggerIndex] + end;
+                        // Issues #38 / #9: replace only the occurrence that was typed. The two lines
+                        // above also replace every later occurrence of the trigger text, e.g. the
+                        // same word again after the caret. (Here expansionStr was still == original.)
+                        expansionStr = original[..triggerIndex] + replace + original[(triggerIndex + text.Length)..];
+                        if (caretInside && !replace.Contains(CursorStr))
+                        {
+                            _caretAfterExpansion = triggerIndex + replace.Length;
+                        }
                         send = true;
                     }
                 }
@@ -681,6 +707,15 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                     sendIfCursorFound: false,
                     e);
 
+                // Issue #38: after an expansion in the middle of the text, keep the caret right
+                // after the inserted text instead of moving it to the end of the field.
+                if (_caretAfterExpansion >= 0 && _caretAfterExpansion <= og.Length && !og.Contains(CursorStr))
+                {
+                    CursorArgs.PutInt(AccessibilityNodeInfo.ActionArgumentSelectionStartInt, _caretAfterExpansion);
+                    CursorArgs.PutInt(AccessibilityNodeInfo.ActionArgumentSelectionEndInt, _caretAfterExpansion);
+                }
+                _caretAfterExpansion = -1;
+
                 _ = node.PerformAction(
                     Android.Views.Accessibility.Action.SetSelection,
                     CursorArgs);
@@ -694,6 +729,20 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             // Crucial: Prevent JNI leaks by disposing nodes allocated in this scope
             node?.Dispose();
             root?.Dispose();
+        }
+    }
+
+    // Issue #38: caret position in the field that raised the event, or -1 if unknown.
+    private static int GetCaretPosition(AccessibilityEvent e)
+    {
+        try
+        {
+            using AccessibilityNodeInfo source = e?.Source;
+            return source?.TextSelectionStart ?? -1;
+        }
+        catch (Exception)
+        {
+            return -1;
         }
     }
 
