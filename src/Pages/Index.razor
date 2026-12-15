@@ -116,6 +116,22 @@
                     </div>
                 </MudExpansionPanel>
             </MudExpansionPanels>
+            <MudExpansionPanels Elevation="0" class="mt-2">
+                <MudExpansionPanel Text="Automation (Tasker / MacroDroid)" MaxHeight="1000">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Other apps can replace all your rules by sending the broadcast
+                        <code>com.dingleinc.texttoolspro.IMPORT_CONFIG</code> with the YAML in <code>config_string</code>.
+                        Set a secret code to make sure only your automation can do it. Then also send it as the extra
+                        <code>token</code> (Tasker: <code>token:your-code</code>). Leave it empty to accept any app (old behaviour).
+                    </MudText>
+                    <MudTextField @bind-Value="importToken" T="string" Label="Import secret code" Variant="Variant.Outlined" />
+                    <div class="d-flex justify-end flex-wrap mt-2">
+                        <MudButton @onclick="GenerateImportToken" Color="Color.Primary" Variant="Variant.Text">Generate</MudButton>
+                        <MudButton @onclick="CopyImportTokenAsync" Color="Color.Primary" Variant="Variant.Text">Copy</MudButton>
+                        <MudButton @onclick="SaveImportTokenAsync" Color="Color.Success" Variant="Variant.Outlined">Save code</MudButton>
+                    </div>
+                </MudExpansionPanel>
+            </MudExpansionPanels>
             <MudDivider class="mt-2" />
             @if (dict is not null)
             {
@@ -812,6 +828,25 @@
         {
             await dialogService.DisplayConfirmAsync("Could not open link", url + Environment.NewLine + e.Message);
         }
+    }
+    // Shared secret checked by ConfigImportReceiver (preference "importToken").
+    private string importToken = Preferences.Get("importToken", "");
+    private void GenerateImportToken()
+    {
+        importToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+    }
+    private async Task CopyImportTokenAsync()
+    {
+        await Clipboard.Default.SetTextAsync(importToken ?? "");
+    }
+    private async Task SaveImportTokenAsync()
+    {
+        importToken = importToken?.Trim() ?? "";
+        Preferences.Set("importToken", importToken);
+        await dialogService.DisplayConfirmAsync("Saved",
+            string.IsNullOrEmpty(importToken)
+                ? "No secret code: any app can import a config."
+                : "Imports now need the extra token:" + importToken + " (allow-listed senders that identify themselves are also accepted).");
     }
     private void AdjustLazyLoad()
     {
