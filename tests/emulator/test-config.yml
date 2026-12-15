@@ -1,0 +1,23 @@
+# Config imported by run-emulator-tests.ps1 through the IMPORT_CONFIG broadcast.
+# Every trigger is unique; the receiver rejects duplicate triggers.
+matches:
+  - trigger: ":tst"
+    replace: "Test passed"
+  - trigger: ":wd"
+    replace: "WORD"
+    word: true
+  - trigger: "mila"
+    replace: "Milano"
+  - trigger: ":rw"
+    replace: "RIGHT"
+    right_word: true
+  - trigger: ":cur"
+    replace: "<$|$>"
+  - trigger: ":lde"
+    replace: "{{d}}"
+    vars:
+      - name: d
+        type: date
+        params:
+          format: "%x"
+          locale: de-DE

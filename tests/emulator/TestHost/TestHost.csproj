@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Minimal native Android app with one plain EditText. The emulator tests type into it and
+    read back what Expandroid turned the text into. It reports its text to logcat (tag EXPTEST),
+    so the tests never need uiautomator (which can pause other accessibility services).
+    Built and installed by ../run-emulator-tests.ps1.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-android37.0</TargetFramework>
+    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationId>com.expandroid.testhost</ApplicationId>
+    <ApplicationTitle>Expandroid Test Host</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <RootNamespace>Expandroid.TestHost</RootNamespace>
+    <!-- self-contained APK so a plain "adb install" works -->
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+  </PropertyGroup>
+
+</Project>
