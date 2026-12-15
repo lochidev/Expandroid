@@ -38,6 +38,11 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
     private string formKey = "";
     private bool skipNextFormEvent = false;
     private int skipCount = 0;
+    // Issue #61: "$|$" may legitimately appear in a field (for example while editing an espanso
+    // .yml file). Only move the caret onto a marker when Expandroid itself just inserted one;
+    // otherwise every edit would select the nearest "$|$" and the next keystroke would delete it.
+    private const double CursorPendingWindowMs = 3000;
+    private DateTime _cursorPendingUntil = DateTime.MinValue;
 
     public override void OnCreate()
     {
@@ -648,6 +653,13 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
 
             _ = node.PerformAction(Android.Views.Accessibility.Action.SetText, TextArgs);
 
+            // Issue #61: remember that we just inserted a caret marker, so the follow-up
+            // text event (some apps apply SetText late) may still place the caret on it.
+            if (og.Contains(CursorStr))
+            {
+                _cursorPendingUntil = DateTime.UtcNow.AddMilliseconds(CursorPendingWindowMs);
+            }
+
             // --------------------------------------------------
             // REFRESH + CURSOR HANDLING
             // --------------------------------------------------
@@ -687,6 +699,11 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
 
     private void CheckAndUpdateCursorArgs(string og, bool sendIfCursorFound, AccessibilityEvent e)
     {
+        // Issue #61: ignore "$|$" markers that Expandroid did not just insert.
+        if (sendIfCursorFound && DateTime.UtcNow > _cursorPendingUntil)
+        {
+            sendIfCursorFound = false;
+        }
         int startIndex = og.IndexOf(CursorStr);
         CursorArgs.Remove(AccessibilityNodeInfo.ActionArgumentSelectionStartInt);
         CursorArgs.Remove(AccessibilityNodeInfo.ActionArgumentSelectionEndInt);
@@ -697,6 +714,8 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             if (sendIfCursorFound)
             {
                 _ = e.Source.PerformAction(Android.Views.Accessibility.Action.SetSelection, CursorArgs);
+                // Issue #61: the pending marker has been handled; stop selecting markers.
+                _cursorPendingUntil = DateTime.MinValue;
             }
         }
         else
