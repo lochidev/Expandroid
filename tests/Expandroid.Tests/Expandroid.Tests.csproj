@@ -24,7 +24,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="MSTest" Version="4.5.3" />
     <!-- Same version as the app (src/Expandroid.csproj) so YAML behaves identically. -->
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
 
 </Project>
+
