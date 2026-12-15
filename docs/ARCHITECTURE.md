@@ -98,6 +98,9 @@ These are behaviours of the current code that are easy to trip over. Several hav
 - The receiver is exported with no permission, so any app on the device can replace the rules. The commented-out allow-list could not have worked: in `OnReceive`, `Binder.CallingUid` is Expandroid's own uid, not the sender's. `fix/tasker-import-auth` restores the list using Android 14's `SentFromPackage` (only set when the sender opts in) and adds an optional shared secret (`token` extra).
 - The trigger is the last word of the whole field. The caret-based lookup that fixed #38 in 7.1.0 was lost in the 7.3 rewrite (`fix/issue-38-expand-before-caret` restores it).
 - Exceptions inside the service are swallowed (`catch (Exception) { }`), so failures are silent. `adb logcat` shows the crash only when something escapes, as in #68.
+- **The service can be re-created** by Android (switched off/on, process restart, an automation tool connecting). The old instance never unregisters from `WeakReferenceMessenger`, and the new one only loads `keywords.json`, so unsaved UI edits are lost to it (`fix/service-resync-after-rebind`: unregister in `OnDestroy`, and the page re-sends its rules when the service sends `_`).
+- **Undo is detected by text only:** "field equals the last expansion minus one character". Editors that drop a trailing newline after `SET_TEXT` trigger it falsely (`fix/trailing-newline-false-undo` ignores that case for 600 ms after our own write).
+- **Some editors reset the caret to 0 after `SET_TEXT`** (Notesnook). `fix/issue-50-caret-after-expansion` re-applies the selection on the editor's follow-up event.
 - Edit in the UI only copies trigger, replace and vars into the editor. The `word` flag and forms are not carried over.
 
 ## Build targets
