@@ -34,6 +34,9 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
     private LinearLayout rowContainer;
     private string previousOriginal = "";
     private string previousExpansion = "";
+    // When previousExpansion was written, to tell an editor's own clean-up from a user backspace.
+    private DateTime _previousExpansionAt = DateTime.MinValue;
+    private const int EditorNormaliseWindowMs = 600;
     private string formExpansion = "";
     private string formKey = "";
     private bool skipNextFormEvent = false;
@@ -437,6 +440,16 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                 send = true;
                 formExpansion = "";
             }
+            else if (previousExpansion.Length > 1 && previousExpansion.EndsWith('\n') && previousExpansion[..^1] == original &&
+                (DateTime.UtcNow - _previousExpansionAt).TotalMilliseconds < EditorNormaliseWindowMs)
+            {
+                // Rich text editors (e.g. Notesnook) drop a trailing newline right after SetText.
+                // That looks exactly like "backspace right after the expansion" (the undo below) and
+                // used to put the trigger back, which re-opened forms ending in a newline. Accept the
+                // editor's text instead; a real backspace later is compared against it and still undoes.
+                previousExpansion = original;
+                return;
+            }
             else if (previousExpansion != "" && previousExpansion[..^1] == original)
             {
                 expansionStr = previousOriginal;
@@ -657,6 +670,7 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                 {
                     previousOriginal = original;
                     previousExpansion = expansionStr;
+                    _previousExpansionAt = DateTime.UtcNow;
                 }
                 else
                 {
@@ -906,6 +920,16 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             rowContainer = floatView.FindViewById<LinearLayout>(Microsoft.Maui.Resource.Id.rowContainer);
             windowManager = GetSystemService(WindowService).JavaCast<IWindowManager>();
         }
+    }
+
+    // Android re-creates the service when it rebinds it (service switched off and on, process
+    // restarted, an automation tool connecting). Without this the old instance stayed registered
+    // with WeakReferenceMessenger, kept its own copy of the rules and kept answering the app's
+    // messages, so instances piled up.
+    public override void OnDestroy()
+    {
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+        base.OnDestroy();
     }
 
     public override bool OnUnbind(Intent intent)
