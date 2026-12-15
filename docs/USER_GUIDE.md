@@ -190,7 +190,7 @@ For example, read the synced file into `%yaml` with *File → Read File*, then s
 - Open Expandroid. If it asks for consent, the service is off: turn it on under *Accessibility*.
 - On Samsung One UI, turn off *Put app to sleep* / battery optimisation for Expandroid. Versions before 7.3.1 crashed when One UI hibernated the app, and stayed broken while Settings still showed the service as *On* ([#68](https://github.com/lochidev/Expandroid/issues/68)).
 - MIUI and some other ROMs turn accessibility services off on their own ([#1](https://github.com/lochidev/Expandroid/issues/1), [#39](https://github.com/lochidev/Expandroid/issues/39), [#34](https://github.com/lochidev/Expandroid/issues/34)). Turning the service off and on again usually helps.
-- The service switch is greyed out: allow restricted settings (see Quick start in the README) ([#49](https://github.com/lochidev/Expandroid/issues/49)).
+- The service switch is greyed out (Android 13+, APK installed from outside Google Play): open *Settings → Apps → Expandroid*, tap **⋮** → **Allow restricted settings**, then turn the service on again ([#49](https://github.com/lochidev/Expandroid/issues/49)).
 
 **Works in some apps but not others**
 - Force-stop the other app and open it again. Apps that were already open before the service started sometimes don't report their text until restarted ([#60](https://github.com/lochidev/Expandroid/issues/60)).

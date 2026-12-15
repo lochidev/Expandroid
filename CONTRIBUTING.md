@@ -47,7 +47,7 @@ Find `<service class>` with `adb shell dumpsys package com.dingleinc.texttoolspr
 
 ## Tests
 
-The `tests/` folder is on the `test/suite` branch (pending review).
+Tests live in the `tests/` folder.
 
 - **Unit tests** (`tests/Expandroid.Tests`, MSTest) cover the platform-independent code in `src/Models`: date-format conversion, locale dates and YAML/JSON handling.
   ```powershell
