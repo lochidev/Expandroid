@@ -95,7 +95,8 @@ These are behaviours of the current code that are easy to trip over. Several hav
 - **Dates use `CultureInfo.CurrentCulture`** (the phone's language), so month names and abbreviations differ by device (#27).
 - `Match(Match og)` copies `Vars` with `[.. og.Vars]` and throws if `Vars` is null. `Var(Var og)` does the same for `Params`.
 - `ConfigImportReceiver` builds its dictionary with `Add`, so a duplicate trigger fails the whole import. It also keeps matches with unsupported variable types, whereas the in-app import skips them.
-- The receiver is exported with no permission, so any app on the device can replace the rules. The commented-out package allow-list in the receiver shows one way to restrict it.
+- The receiver is exported with no permission, so any app on the device can replace the rules. The commented-out allow-list could not have worked: in `OnReceive`, `Binder.CallingUid` is Expandroid's own uid, not the sender's. `fix/tasker-import-auth` restores the list using Android 14's `SentFromPackage` (only set when the sender opts in) and adds an optional shared secret (`token` extra).
+- The trigger is the last word of the whole field. The caret-based lookup that fixed #38 in 7.1.0 was lost in the 7.3 rewrite (`fix/issue-38-expand-before-caret` restores it).
 - Exceptions inside the service are swallowed (`catch (Exception) { }`), so failures are silent. `adb logcat` shows the crash only when something escapes, as in #68.
 - Edit in the UI only copies trigger, replace and vars into the editor. The `word` flag and forms are not carried over.
 

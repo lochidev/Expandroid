@@ -27,6 +27,7 @@ Some consequences of this:
 - **Triggers are single words.** A trigger containing a space (`they are`) can never match ([#14](https://github.com/lochidev/Expandroid/issues/14)).
 - **Matching is case-sensitive.** `wk` and `Wk` are different triggers ([#8](https://github.com/lochidev/Expandroid/issues/8), [#67](https://github.com/lochidev/Expandroid/issues/67)).
 - **Only the word you just typed expands.** Text you paste or that is already in the field is not touched ([#22](https://github.com/lochidev/Expandroid/issues/22)).
+- **Typing in the middle of text:** 7.1.0 expanded the word before the caret ([#38](https://github.com/lochidev/Expandroid/issues/38)), but the 7.3 rewrite lost this, so on 7.3.x only the last word of the field expands. **(pending: `fix/issue-38-expand-before-caret` restores it and keeps the caret after the inserted text.)**
 - **Triggers expand immediately** by default, as soon as the last word equals the trigger. Turn on **Word** to wait for a space or line break after the trigger. That also stops it firing when it is only the start of a longer word.
 - **Undo:** press backspace once right after an expansion to get the typed trigger back.
 - Commas *inside* a trigger (`,,t`) are fine ([#19](https://github.com/lochidev/Expandroid/issues/19)).
@@ -176,6 +177,7 @@ Expandroid has a broadcast receiver, so another app can replace your whole rule 
 
 For example, read the synced file into `%yaml` with *File → Read File*, then send the intent.
 
+- **(pending, `fix/tasker-import-auth`)** You can set a secret code under *Automation (Tasker / MacroDroid)* in the app. Add it to the intent as a second extra, `token:<your code>`. Once a code is set, imports without it are rejected. Android 14+ senders that identify themselves are accepted if they are Tasker or MacroDroid. With no code set, nothing changes.
 - **Everything is replaced and saved**, global variables included. Rules you only created on the phone are lost, so keep the desktop file as the source of truth.
 - Expandroid answers with the broadcast `com.dingleinc.texttoolspro.CONFIG_RESULT`. Its `status` extra is `0` on success or an error message. Nothing is sent when `config_string` is empty.
 - On 7.3.0 and 7.3.1, imported rules only apply after a restart or after turning the service off and on. [#71](https://github.com/lochidev/Expandroid/pull/71), merged on `main`, makes them apply immediately from the next release.
