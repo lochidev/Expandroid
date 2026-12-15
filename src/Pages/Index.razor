@@ -113,7 +113,11 @@
             <MudDivider class="mt-2" />
             @if (dict is not null)
             {
-                @foreach (var item in dict.Take(dict.Count < lazyLoadIndex ? dict.Count : lazyLoadIndex))
+                <div class="d-flex justify-space-between align-center mt-2">
+                    <MudText Typo="Typo.subtitle2">@dict.Count rules</MudText>
+                    <MudSwitch T="bool" Value="@sortAlphabetically" ValueChanged="SetSortAlphabetically" Color="Color.Primary" Label="Sort A–Z" />
+                </div>
+                @foreach (var item in OrderedItems().Take(lazyLoadIndex))
                 {
                     <MudPaper class="@("border-solid border-2 mud-border-primary pa-2 mt-2" + (item.Value.Enabled ? "" : " rule-disabled"))">
                         <MudStack Justify="@Justify.SpaceBetween" Row="true">
@@ -740,6 +744,19 @@
         // picks the change up if it was started separately. Persisted on "Make sure to save!".
         match.Enabled = enabled;
         SendMessage("Add", match);
+    }
+    // Issue #70: optional alphabetical order, remembered between launches.
+    private bool sortAlphabetically = Preferences.Get("sortTriggers", false);
+    private IEnumerable<KeyValuePair<string, Match>> OrderedItems()
+    {
+        return sortAlphabetically
+            ? dict.OrderBy(i => i.Key, StringComparer.CurrentCultureIgnoreCase)
+            : dict;
+    }
+    private void SetSortAlphabetically(bool value)
+    {
+        sortAlphabetically = value;
+        Preferences.Set("sortTriggers", value);
     }
     private void AdjustLazyLoad()
     {
