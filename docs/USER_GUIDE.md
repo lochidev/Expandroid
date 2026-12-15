@@ -1,6 +1,6 @@
 # Expandroid user guide
 
-This guide describes the app as it is on the `main` branch. Items marked **(pending)** are in review branches and not released yet.
+This guide describes the app with every fix on `integration/all-fixes` merged, that is, the next release.
 
 - [How expansion works](#how-expansion-works)
 - [Managing rules in the app](#managing-rules-in-the-app)
@@ -27,7 +27,7 @@ Some consequences of this:
 - **Triggers are single words.** A trigger containing a space (`they are`) can never match ([#14](https://github.com/lochidev/Expandroid/issues/14)).
 - **Matching is case-sensitive.** `wk` and `Wk` are different triggers ([#8](https://github.com/lochidev/Expandroid/issues/8), [#67](https://github.com/lochidev/Expandroid/issues/67)).
 - **Only the word you just typed expands.** Text you paste or that is already in the field is not touched ([#22](https://github.com/lochidev/Expandroid/issues/22)).
-- **Typing in the middle of text:** 7.1.0 expanded the word before the caret ([#38](https://github.com/lochidev/Expandroid/issues/38)), but the 7.3 rewrite lost this, so on 7.3.x only the last word of the field expands. **(pending: `fix/issue-38-expand-before-caret` restores it and keeps the caret after the inserted text.)**
+- **Typing in the middle of text:** the word just before the caret expands, and the caret stays after the inserted text ([#38](https://github.com/lochidev/Expandroid/issues/38)).
 - **Triggers expand immediately** by default, as soon as the last word equals the trigger. Turn on **Word** to wait for a space or line break after the trigger. That also stops it firing when it is only the start of a longer word.
 - **Undo:** press backspace once right after an expansion to get the typed trigger back.
 - Commas *inside* a trigger (`,,t`) are fine ([#19](https://github.com/lochidev/Expandroid/issues/19)).
@@ -52,7 +52,7 @@ On the **Text Expander** tab:
 | **Edit** on a rule | Loads it into the editor. Change it and tap **Add** again. |
 | **Delete** on a rule | Removes it (save afterwards). |
 
-**(pending)** in review branches: an On/Off switch per rule (#62), Left word / Right word options (#69), an A–Z sort switch (#70), a bigger auto-growing Value box (#31) and an About tab with the version number (#11).
+Each rule has an **On/Off** switch, so you can keep a rule without it expanding (#62). The editor has **Left word / Right word** options (#69) and an auto-growing **Value** box (#31). The list has an **A–Z** sort switch (#70), and the **About** tab shows the version number (#11).
 
 The **Tools** tab is a separate text utility. It compares two texts, checks whether one contains something, replaces text, changes case, and adds Discord/Markdown formatting.
 
@@ -63,7 +63,7 @@ The **Tools** tab is a separate text utility. It compares two texts, checks whet
 | `trigger`, `replace` | ✔ (single-word triggers) |
 | `triggers:` (list), `regex:` | ✘. A `regex` match has no `trigger` and makes the import fail ([#55](https://github.com/lochidev/Expandroid/issues/55)). Keep regex matches in a separate file. |
 | `word: true` | ✔ (space or line break on both sides) |
-| `left_word`, `right_word` | ✘ dropped on import. **(pending, #69)** |
+| `left_word`, `right_word` | ✔ ([#69](https://github.com/lochidev/Expandroid/issues/69)) |
 | `propagate_case` | ✘ ([#67](https://github.com/lochidev/Expandroid/issues/67)) |
 | `vars` of type `date`, `echo`, `random`, `clipboard` | ✔ |
 | `vars` of type `shell`, `script`, `match`, `choice` (as var), `form` (as var) | ✘. With **Import** in the app, matches using them are skipped and counted. The Tasker import keeps them, and `{{name}}` then stays unexpanded. |
@@ -115,9 +115,9 @@ You can write formats in espanso's strftime style or in .NET's custom format sty
 
 Anything else is passed to .NET [`DateTime.ToString`](https://learn.microsoft.com/dotnet/standard/base-types/custom-date-and-time-format-strings), so `dd.MM.yyyy` or `yyyy-MM-dd` work directly.
 
-**Language of month and day names.** They follow the phone's language. On a German phone `MMM` gives `Aug.` with a dot ([#27](https://github.com/lochidev/Expandroid/issues/27)). **(pending, #27/#63)** adds espanso's `locale:` param (for example `locale: en-US`) and `%x` / `%X` for the locale's own date and time layout.
+**Language of month and day names.** They follow the phone's language. On a German phone `MMM` gives `Aug.` with a dot ([#27](https://github.com/lochidev/Expandroid/issues/27)). Set espanso's `locale:` param (for example `locale: en-US`) to fix the language, and use `%x` / `%X` for the locale's own date and time layout ([#63](https://github.com/lochidev/Expandroid/issues/63)).
 
-**Known issue (fix pending, #50).** Exporting can corrupt day formats (`dd` is exported as `%%e`), and pressing Save after an export can store the corrupted formats. Until the fix is released, re-check date formats after an export, or export JSON instead.
+**Exporting keeps date formats intact.** Older versions exported `dd` as `%%e` and could store the corrupted formats when you saved after an export ([#50](https://github.com/lochidev/Expandroid/issues/50)).
 
 ## The cursor marker `$|$`
 
@@ -130,7 +130,7 @@ Put `$|$` where the caret should go:
 
 After the expansion, the three characters `$|$` are **selected**, so the next key you type replaces them. In browsers the selection can arrive late ([#17](https://github.com/lochidev/Expandroid/issues/17)).
 
-**Known issue (fix pending, #61):** if a field already contains `$|$` (for example while you edit an espanso file), every edit selects it and your next key deletes it. Until the fix is released, edit such files in an app where Expandroid is turned off, or temporarily turn the service off.
+`$|$` is only selected right after Expandroid inserted it, so a field that already contains `$|$` (for example an espanso file you are editing) is left alone ([#61](https://github.com/lochidev/Expandroid/issues/61)).
 
 ## Forms
 
@@ -177,7 +177,7 @@ Expandroid has a broadcast receiver, so another app can replace your whole rule 
 
 For example, read the synced file into `%yaml` with *File → Read File*, then send the intent.
 
-- **(pending, `fix/tasker-import-auth`)** You can set a secret code under *Automation (Tasker / MacroDroid)* in the app. Add it to the intent as a second extra, `token:<your code>`. Once a code is set, imports without it are rejected. Android 14+ senders that identify themselves are accepted if they are Tasker or MacroDroid. With no code set, nothing changes.
+- You can set a secret code under *Automation (Tasker / MacroDroid)* in the app. Add it to the intent as a second extra, `token:<your code>`. Once a code is set, imports without it are rejected. Android 14+ senders that identify themselves are accepted if they are Tasker or MacroDroid. With no code set, nothing changes.
 - **Everything is replaced and saved**, global variables included. Rules you only created on the phone are lost, so keep the desktop file as the source of truth.
 - Expandroid answers with the broadcast `com.dingleinc.texttoolspro.CONFIG_RESULT`. Its `status` extra is `0` on success or an error message. Nothing is sent when `config_string` is empty.
 - On 7.3.0 and 7.3.1, imported rules only apply after a restart or after turning the service off and on. [#71](https://github.com/lochidev/Expandroid/pull/71), merged on `main`, makes them apply immediately from the next release.
@@ -198,13 +198,13 @@ For example, read the synced file into `%yaml` with *File → Read File*, then s
 - Chromebooks: not confirmed to work ([#65](https://github.com/lochidev/Expandroid/issues/65)).
 
 **The cursor jumps or blank lines disappear after an expansion** ([#50](https://github.com/lochidev/Expandroid/issues/50), [#38](https://github.com/lochidev/Expandroid/issues/38))
-Expandroid replaces the whole field's text, and some editors (rich-text and Markdown apps) reformat it. Ending the replacement with `$|$` keeps the caret at the end of the inserted text. **(pending, `fix/issue-50-caret-after-expansion`)** puts the caret back after the inserted text when the editor moves it to the start (verified in Notesnook; Obsidian still moves it after multi-line replacements).
+Expandroid replaces the whole field's text, and some editors (rich-text and Markdown apps) reformat it. Ending the replacement with `$|$` keeps the caret at the end of the inserted text. Expandroid also puts the caret back after the inserted text when the editor moves it to the start (verified in Notesnook; Obsidian still moves it after multi-line replacements).
 
-**Rule changes stop working until the app is reopened**
-Android sometimes restarts the accessibility service (when it is switched off and on, or its process restarts). The restarted service only knows the rules saved with **Make sure to save!**, so unsaved edits stop applying. Save after editing. **(pending, `fix/service-resync-after-rebind`)** hands the unsaved rules to the restarted service.
+**Unsaved rule changes after the service restarts**
+Android sometimes restarts the accessibility service (when it is switched off and on, or its process restarts). The app now hands its rules, including unsaved edits, to the restarted service while it is open. Rules are only kept after the app closes once you tap **Make sure to save!**.
 
-**A form opens again straight after Submit, or the expansion is undone by itself**
-Some rich-text editors (Notesnook) drop a trailing line break right after an expansion, which looked like pressing backspace, so Expandroid undid it. **(pending, `fix/trailing-newline-false-undo`)**
+**An expansion that is undone by itself, or a form that opens again after Submit**
+Some rich-text editors (Notesnook) drop a trailing line break right after an expansion. Older versions took that for a backspace and undid the expansion. Expandroid now ignores it for a moment after its own change, and a real backspace still undoes.
 
 **An import fails**
 Check for `regex:` matches, a second `matches:` key, tabs instead of spaces, or invalid YAML. Import [examples/config.yml](../examples/config.yml) to confirm the importer itself works, then add your matches in chunks.

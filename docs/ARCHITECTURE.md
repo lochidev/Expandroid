@@ -87,7 +87,7 @@ Only the foreground app may read the clipboard. For `clipboard` vars, the servic
 
 ## Things to know before changing the engine
 
-These are behaviours of the current code that are easy to trip over. Several have fixes in review branches.
+These are behaviours of 7.3.x that are easy to trip over. On `integration/all-fixes`, every item that names a fix branch is fixed.
 
 - **Trigger position.** `triggerIndex` uses `IndexOf`, the *first* occurrence of the token in the field. If the same letters occur earlier, the replacement starts there and replaces every later occurrence, and `word` checks inspect the wrong characters (fix in `fix/issue-69-word-boundaries`).
 - **The `$|$` selection runs on every event**, not only after an expansion (#61, fix in `fix/issue-61-cursor-marker`).
@@ -101,7 +101,7 @@ These are behaviours of the current code that are easy to trip over. Several hav
 - **The service can be re-created** by Android (switched off/on, process restart, an automation tool connecting). The old instance never unregisters from `WeakReferenceMessenger`, and the new one only loads `keywords.json`, so unsaved UI edits are lost to it (`fix/service-resync-after-rebind`: unregister in `OnDestroy`, and the page re-sends its rules when the service sends `_`).
 - **Undo is detected by text only:** "field equals the last expansion minus one character". Editors that drop a trailing newline after `SET_TEXT` trigger it falsely (`fix/trailing-newline-false-undo` ignores that case for 600 ms after our own write).
 - **Some editors reset the caret to 0 after `SET_TEXT`** (Notesnook). `fix/issue-50-caret-after-expansion` re-applies the selection on the editor's follow-up event.
-- Edit in the UI only copies trigger, replace and vars into the editor. The `word` flag and forms are not carried over.
+- Edit in the UI only copies trigger, replace and vars into the editor. The `word` flag and forms are not carried over. On `integration/all-fixes`, `word`, `left_word`, `right_word` and the On/Off state are copied too. Forms still are not.
 
 ## Build targets
 
