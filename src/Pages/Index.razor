@@ -36,10 +36,11 @@
         <MudCheckBox Label="Case sensitive" @onclick="ToggleSens" Value="@sens" Color="Color.Success"></MudCheckBox>
         </div>*@
             <MudText class="mb-3">Keywords</MudText>
-            <div class="d-flex">
-                <MudTextField Lines="2" class="mr-1" @bind-Value="currentMatch.Trigger" Label="Key" Variant="Variant.Outlined"></MudTextField>
-                <MudTextField Lines="2" class="mr-1" @bind-Value="currentMatch.Replace" Label="Value" Variant="Variant.Outlined"></MudTextField>
-                <MudButton @onclick="AddItemAsync" Color="Color.Primary" Variant="Variant.Text">Add</MudButton>
+            @* Issue #31: full-width fields; the value box grows with its content. *@
+            <MudTextField class="mb-2" @bind-Value="currentMatch.Trigger" Label="Key" Variant="Variant.Outlined"></MudTextField>
+            <MudTextField class="mb-2" @bind-Value="currentMatch.Replace" Label="Value" Variant="Variant.Outlined" AutoGrow="true" Lines="3" MaxLines="12"></MudTextField>
+            <div class="d-flex justify-end">
+                <MudButton @onclick="AddItemAsync" Color="Color.Primary" Variant="Variant.Filled">Add</MudButton>
             </div>
             <MudPaper class="mt-2">
                 <MudList T="Var">
@@ -113,7 +114,7 @@
                     <MudPaper class="border-solid border-2 mud-border-primary pa-2 mt-2">
                         <MudStack Justify="@Justify.SpaceBetween" Row="true">
                             <MudItem>
-                                <MudText Color="Color.Primary" Typo="Typo.h6" Align="Align.Start">@item.Key</MudText>
+                                <MudText Color="Color.Primary" Typo="Typo.h6" Align="Align.Start" Class="wrap-text">@item.Key</MudText>
                             </MudItem>
                             <MudItem>
                                 <MudStack Row="true">
@@ -122,7 +123,7 @@
                                 </MudStack>
                             </MudItem>
                         </MudStack>
-                        <MudText class="mr-1" Color="Color.Success" Typo="Typo.h6" Align="Align.Start">@item.Value.Replace</MudText>
+                        <MudText class="mr-1 wrap-text" Color="Color.Success" Typo="Typo.body1" Align="Align.Start">@(item.Value.Replace ?? item.Value.Form)</MudText>
                     </MudPaper>
                 }
                 @if (dict.Count > lazyLoadIndex)
