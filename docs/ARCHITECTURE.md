@@ -2,7 +2,7 @@
 
 Expandroid is a .NET MAUI app with a Blazor (MudBlazor) UI. The text-expansion engine is a native Android `AccessibilityService` written in C#. The UI, the service and the import receiver all run **in the same process** and talk through `CommunityToolkit.Mvvm`'s `WeakReferenceMessenger`.
 
-A flow chart of the service is in [`Expandroid Core Architecture & Flow.svg`](Expandroid%20Core%20Architecture%20%26%20Flow.svg) (source: [`plantuml_export.puml`](plantuml_export.puml)).
+A flow chart of the service, with the issue each step fixes, is in [`Expandroid Core Architecture & Flow.svg`](Expandroid%20Core%20Architecture%20%26%20Flow.svg). It is plain SVG: edit it directly.
 
 ## Map of the code
 
@@ -39,7 +39,7 @@ The YAML side uses YamlDotNet with `UnderscoredNamingConvention`, so `Form_Field
 | `"Remove"` | UI on delete | removes the trigger |
 | `"Reset"` | Tasker receiver after writing files | reloads `keywords.json` and `global.json` (restored by #71) |
 | `"Quit"` | Force Quit, consent flow | `DisableSelf()` |
-| `"_"` | service on connect | no-op |
+| `"_"` | service on connect | the app answers by re-sending its rules (unsaved edits included) and global variables, because a re-created service only knows `keywords.json` |
 
 `AcGlobalsMessage` replaces the service's global variables.
 
@@ -61,22 +61,26 @@ StartPackageWatcher  (Task.Run loop, ~1 s)
       else back off by up to 5 s
 
 HandleTextExpansionAsync(event, fieldText)
- ├─ CheckAndUpdateCursorArgs(fieldText, send: true)   select "$|$" if present
- ├─ token = last word of fieldText (split on " ", "\n", "\r\n", " ,")
+ ├─ echo of our own last write → put the caret back after the inserted text (#50)
+ ├─ CheckAndUpdateCursorArgs(fieldText, send: true)   select "$|$" only if we just inserted it (#61)
+ ├─ token = word before the caret (#38), else the last word (split on " ", "\n", "\r\n", " ,")
  ├─ same text as last time → stop
  ├─ a form was just submitted → replace the form trigger with the form result
+ ├─ editor dropped our trailing "\n" within 600 ms → accept it, not an undo
  ├─ text == last expansion minus its last char → undo: restore the typed text
  ├─ just closed a form → skip a couple of events
  └─ dict[token] found
-      ├─ word: true → separators required around the trigger
+      ├─ rule switched off → stop (#62)
+      ├─ word / left_word / right_word → separators required on those sides (#69)
       ├─ form → build the overlay (EditText / Spinner / ListView per [[field]]), stop
       └─ expand global vars, then the match's vars (echo / random / clipboard / date)
-         replace the trigger → DoExpansion(event, newText)
+         replace only the typed occurrence (#9, #38) → DoExpansion(event, newText)
 
 DoExpansion
  ├─ node = event.Source, or the focused EditText from the active window
  ├─ ACTION_SET_TEXT with the whole new field text
- └─ refresh, then ACTION_SET_SELECTION at "$|$" (selected) or at the end
+ ├─ remember the written text for the editor's follow-up event (#50, #61)
+ └─ refresh, then ACTION_SET_SELECTION at "$|$" (selected) or after the inserted text
 ```
 
 State kept between events: `previousOriginal` and `previousExpansion` (de-duplication and undo), `formExpansion` and `formKey` (form result to insert), and `skipNextFormEvent`.
