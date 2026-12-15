@@ -82,3 +82,8 @@ a, .btn-link {
         padding-left: env(safe-area-inset-left);
     }
 }
+
+/* Issue #62: dim rules that are switched off */
+.rule-disabled {
+    opacity: 0.55;
+}

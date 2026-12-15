@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Serialization;
+using YamlDotNet.Serialization;
 
 namespace Expandroid.Models
 {
@@ -29,6 +30,7 @@ namespace Expandroid.Models
             Word = og.Word;
             Form = og.Form;
             Form_Fields = og.Form_Fields;
+            Enabled = og.Enabled;
         }
         public string Trigger { get; set; }
         public string Replace { get; set; }
@@ -37,6 +39,11 @@ namespace Expandroid.Models
         public string Form { get; set; }
         public Dictionary<string, FormOption> Form_Fields { get; set; }
         public bool Word { get; set; } = false;
+        // Issue #62: lets a rule be switched off without deleting it. Kept in the app's JSON
+        // (keywords.json and JSON export) but not written to YAML, so .yml exports stay valid
+        // espanso configs (espanso has no such field).
+        [YamlIgnore]
+        public bool Enabled { get; set; } = true;
     }
     public class Var
     {

@@ -433,6 +433,11 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             }
             else if (dict.TryGetValue(text, out Match match))
             {
+                // Issue #62: rules can be switched off in the app without deleting them.
+                if (!match.Enabled)
+                {
+                    return;
+                }
                 string replace = match.Replace;
                 int triggerIndex = expansionStr.IndexOf(text);
                 // echo, random, clipboard and date only supported

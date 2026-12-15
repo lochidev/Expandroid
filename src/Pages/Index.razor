@@ -110,13 +110,14 @@
             {
                 @foreach (var item in dict.Take(dict.Count < lazyLoadIndex ? dict.Count : lazyLoadIndex))
                 {
-                    <MudPaper class="border-solid border-2 mud-border-primary pa-2 mt-2">
+                    <MudPaper class="@("border-solid border-2 mud-border-primary pa-2 mt-2" + (item.Value.Enabled ? "" : " rule-disabled"))">
                         <MudStack Justify="@Justify.SpaceBetween" Row="true">
                             <MudItem>
                                 <MudText Color="Color.Primary" Typo="Typo.h6" Align="Align.Start">@item.Key</MudText>
                             </MudItem>
                             <MudItem>
-                                <MudStack Row="true">
+                                <MudStack Row="true" AlignItems="AlignItems.Center">
+                                    <MudSwitch T="bool" Value="@item.Value.Enabled" ValueChanged="@(v => SetEnabled(item.Value, v))" Color="Color.Success" Label="@(item.Value.Enabled ? "On" : "Off")" />
                                     <MudButton @onclick="() => EditItem(item)" Color="Color.Primary" Variant="Variant.Text">Edit</MudButton>
                                     <MudButton @onclick="async () => await RemoveItemAsync(item.Value)" Color="Color.Error" Variant="Variant.Text">Delete</MudButton>
                                 </MudStack>
@@ -718,11 +719,19 @@
     {
         currentMatch.Trigger = item.Value.Trigger;
         currentMatch.Replace = item.Value.Replace;
+        currentMatch.Enabled = item.Value.Enabled;
         if (item.Value.Vars is not null)
         {
             currentMatch.Vars = item.Value.Vars;
         }
         StateHasChanged();
+    }
+    private void SetEnabled(Match match, bool enabled)
+    {
+        // Issue #62: the service holds the same Match instance, but send "Add" so it also
+        // picks the change up if it was started separately. Persisted on "Make sure to save!".
+        match.Enabled = enabled;
+        SendMessage("Add", match);
     }
     private void AdjustLazyLoad()
     {
