@@ -198,7 +198,13 @@ For example, read the synced file into `%yaml` with *File → Read File*, then s
 - Chromebooks: not confirmed to work ([#65](https://github.com/lochidev/Expandroid/issues/65)).
 
 **The cursor jumps or blank lines disappear after an expansion** ([#50](https://github.com/lochidev/Expandroid/issues/50), [#38](https://github.com/lochidev/Expandroid/issues/38))
-Expandroid replaces the whole field's text, and some editors (rich-text and Markdown apps) reformat it. Ending the replacement with `$|$` keeps the caret at the end of the inserted text.
+Expandroid replaces the whole field's text, and some editors (rich-text and Markdown apps) reformat it. Ending the replacement with `$|$` keeps the caret at the end of the inserted text. **(pending, `fix/issue-50-caret-after-expansion`)** puts the caret back after the inserted text when the editor moves it to the start (verified in Notesnook; Obsidian still moves it after multi-line replacements).
+
+**Rule changes stop working until the app is reopened**
+Android sometimes restarts the accessibility service (when it is switched off and on, or its process restarts). The restarted service only knows the rules saved with **Make sure to save!**, so unsaved edits stop applying. Save after editing. **(pending, `fix/service-resync-after-rebind`)** hands the unsaved rules to the restarted service.
+
+**A form opens again straight after Submit, or the expansion is undone by itself**
+Some rich-text editors (Notesnook) drop a trailing line break right after an expansion, which looked like pressing backspace, so Expandroid undid it. **(pending, `fix/trailing-newline-false-undo`)**
 
 **An import fails**
 Check for `regex:` matches, a second `matches:` key, tabs instead of spaces, or invalid YAML. Import [examples/config.yml](../examples/config.yml) to confirm the importer itself works, then add your matches in chunks.
