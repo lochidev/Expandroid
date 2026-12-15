@@ -43,6 +43,10 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
     // otherwise every edit would select the nearest "$|$" and the next keystroke would delete it.
     private const double CursorPendingWindowMs = 3000;
     private DateTime _cursorPendingUntil = DateTime.MinValue;
+    // The exact field text Expandroid wrote. The early caret move is only allowed while the field
+    // still shows exactly that text (the late-applied SetText case); once the user has typed
+    // anything, a "$|$" in the field is just text.
+    private string _cursorPendingText = null;
 
     public override void OnCreate()
     {
@@ -658,6 +662,7 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             if (og.Contains(CursorStr))
             {
                 _cursorPendingUntil = DateTime.UtcNow.AddMilliseconds(CursorPendingWindowMs);
+                _cursorPendingText = og;
             }
 
             // --------------------------------------------------
@@ -701,6 +706,11 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
     {
         // Issue #61: ignore "$|$" markers that Expandroid did not just insert.
         if (sendIfCursorFound && DateTime.UtcNow > _cursorPendingUntil)
+        {
+            sendIfCursorFound = false;
+        }
+        // Issue #61: ...and only while the field still holds exactly what we inserted.
+        if (sendIfCursorFound && og != _cursorPendingText)
         {
             sendIfCursorFound = false;
         }
