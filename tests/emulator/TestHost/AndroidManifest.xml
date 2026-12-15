@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- lets this app address Expandroid's receiver on Android 11+ (package visibility) -->
+  <queries>
+    <package android:name="com.dingleinc.texttoolspro" />
+  </queries>
   <application android:allowBackup="false" android:label="Expandroid Test Host" android:supportsRtl="true"></application>
 </manifest>

@@ -8,6 +8,8 @@ namespace Expandroid.TestHost;
 /// <summary>
 /// One focused EditText. Every change is logged as "TEXT:&lt;base64 utf-8&gt;" under tag EXPTEST.
 /// "adb shell am start -n com.expandroid.testhost/.MainActivity --ez clear true" empties it.
+/// "--es send_config &lt;yaml&gt; [--es send_token &lt;code&gt;]" makes this app send IMPORT_CONFIG itself,
+/// like Tasker would, but identifying itself as the sender on Android 14+ (tests the allow-list).
 /// </summary>
 [Activity(Name = "com.expandroid.testhost.MainActivity", Label = "Expandroid Test Host", MainLauncher = true,
     Exported = true, LaunchMode = Android.Content.PM.LaunchMode.SingleTop,
@@ -44,8 +46,36 @@ public class MainActivity : Activity
         {
             input.Text = "";
         }
+        string config = intent?.GetStringExtra("send_config");
+        if (config is not null)
+        {
+            SendImport(config, intent.GetStringExtra("send_token"));
+        }
         input.RequestFocus();
         Report(input.Text ?? "");
+    }
+
+    private void SendImport(string config, string token)
+    {
+        var import = new Intent("com.dingleinc.texttoolspro.IMPORT_CONFIG");
+        import.SetComponent(new ComponentName("com.dingleinc.texttoolspro", "com.dingleinc.texttoolspro.ConfigImportReceiver"));
+        import.AddFlags(ActivityFlags.IncludeStoppedPackages);
+        import.PutExtra("config_string", config);
+        if (!string.IsNullOrEmpty(token))
+        {
+            import.PutExtra("token", token);
+        }
+        if (OperatingSystem.IsAndroidVersionAtLeast(34))
+        {
+            BroadcastOptions options = BroadcastOptions.MakeBasic();
+            options.SetShareIdentityEnabled(true);
+            SendBroadcast(import, null, options.ToBundle());
+        }
+        else
+        {
+            SendBroadcast(import);
+        }
+        Log.Info(Tag, "SENT_IMPORT");
     }
 
     private static void Report(string text)

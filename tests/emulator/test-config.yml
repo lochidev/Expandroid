@@ -21,3 +21,16 @@ matches:
         params:
           format: "%x"
           locale: de-DE
+  # regressions for closed issues
+  - trigger: "ll"          # #9: must not touch the "ll" in "Hello"
+    replace: "LILY"
+  - trigger: ",,t"         # #19: commas inside a trigger
+    replace: "comma"
+  - trigger: ":yday"       # #4: negative offsets
+    replace: "{{y}}"
+    vars:
+      - name: y
+        type: date
+        params:
+          format: "%Y-%m-%d"
+          offset: -86400

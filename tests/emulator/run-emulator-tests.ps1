@@ -58,9 +58,9 @@ if (-not $devices) {
     $startedEmulator = Start-Process -FilePath $emulatorExe -ArgumentList "-avd", $Avd, "-no-snapshot", "-no-boot-anim", "-no-audio" -PassThru -WindowStyle Minimized
 }
 & $adb wait-for-device | Out-Null
-$deadline = (Get-Date).AddMinutes(5)
+$deadline = (Get-Date).AddMinutes(10)   # first cold boot of a Play image is slow
 while ((& $adb shell getprop sys.boot_completed 2>$null) -ne "1") {
-    if ((Get-Date) -gt $deadline) { throw "Emulator did not finish booting in 5 minutes" }
+    if ((Get-Date) -gt $deadline) { throw "Emulator did not finish booting in 10 minutes" }
     Start-Sleep -Seconds 2
 }
 Write-Host "Device ready: Android $(& $adb shell getprop ro.build.version.release) (API $(& $adb shell getprop ro.build.version.sdk))"
@@ -79,47 +79,90 @@ if (-not $Framework) {
 }
 if (-not $SkipBuild) {
     Write-Host "Building Expandroid ($Framework, $Rid)..."
-    dotnet build $appProject -f $Framework -c Debug -r $Rid -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormat=apk -nologo -v q
+    # -p:RuntimeIdentifiers overrides an unconditional <RuntimeIdentifiers> (e.g. arm-only) in the csproj,
+    # otherwise the APK has no x86_64 code and the emulator refuses it (INSTALL_FAILED_NO_MATCHING_ABIS).
+    dotnet build $appProject -f $Framework -c Debug -r $Rid "-p:RuntimeIdentifiers=$Rid" -p:EmbedAssembliesIntoApk=true -p:AndroidPackageFormat=apk -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "Expandroid build failed" }
     Write-Host "Building TestHost..."
-    dotnet build $hostProject -c Debug -r $Rid -nologo -v q
+    dotnet build $hostProject -c Debug -r $Rid "-p:RuntimeIdentifiers=$Rid" -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "TestHost build failed" }
 }
 $appApk = Find-Apk (Join-Path $repo "src\bin\Debug") $appPackage
 $hostApk = Find-Apk (Join-Path $PSScriptRoot "TestHost\bin\Debug") $hostPackage
 if (-not $appApk -or -not $hostApk) { throw "APK not found; run without -SkipBuild" }
 
+function Install-Apk([string]$path) {
+    # --no-streaming: the default streamed install can hang forever on older Android (seen on 7.1)
+    # even though the package was installed. Also never wait longer than 3 minutes.
+    $log = Join-Path $env:TEMP "expandroid-install.log"
+    $p = Start-Process -FilePath $adb -ArgumentList @("install", "--no-streaming", "-r", "-t", "-g", "`"$path`"") `
+        -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "adb install timed out: $path" }
+    $out = (Get-Content $log, "$log.err" -Raw -ErrorAction SilentlyContinue) -join "`n"
+    if ($out -notmatch "Success") { throw "adb install failed for $path`n$out" }
+}
 Write-Host "Installing $($appApk.Name) and $($hostApk.Name)..."
-Invoke-Adb install -r -t -g $appApk.FullName | Out-Null
-Invoke-Adb install -r -t -g $hostApk.FullName | Out-Null
+Install-Apk $appApk.FullName
+Install-Apk $hostApk.FullName
 
 # ---------------------------------------------------------------- accessibility service
 $component = [regex]::Match((Invoke-DeviceShell "dumpsys package $appPackage"), "$appPackage/[\w\.]+ExpanderAccessibilityservice").Value
 if (-not $component) { throw "Could not find Expandroid's accessibility service in dumpsys" }
-$enabled = (Invoke-DeviceShell "settings get secure enabled_accessibility_services").Trim()
-if ($enabled -notlike "*$component*") {
-    $value = if ($enabled -and $enabled -ne "null") { "$enabled`:$component" } else { $component }
-    Invoke-DeviceShell "settings put secure enabled_accessibility_services $value" | Out-Null
+function Get-OtherServices {
+    $enabled = (Invoke-DeviceShell "settings get secure enabled_accessibility_services").Trim()
+    if (-not $enabled -or $enabled -eq "null") { return @() }
+    return @($enabled -split ":" | Where-Object { $_ -and $_ -ne $component })
 }
-Invoke-DeviceShell "settings put secure accessibility_enabled 1" | Out-Null
-$deadline = (Get-Date).AddSeconds(30)
-while ((Invoke-DeviceShell "dumpsys accessibility") -notmatch "ExpanderAccessibilityservice") {
-    if ((Get-Date) -gt $deadline) { throw "Accessibility service did not bind" }
+function Enable-Expandroid {
+    $value = (@(Get-OtherServices) + $component) -join ":"
+    Invoke-DeviceShell "settings put secure enabled_accessibility_services $value" | Out-Null
+    Invoke-DeviceShell "settings put secure accessibility_enabled 1" | Out-Null
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Invoke-DeviceShell "dumpsys accessibility") -notmatch "ExpanderAccessibilityservice") {
+        if ((Get-Date) -gt $deadline) { throw "Accessibility service did not bind" }
+        Start-Sleep -Seconds 1
+    }
+    Start-Sleep -Seconds 2
+}
+function Disable-Expandroid {
+    $others = @(Get-OtherServices)
+    if ($others.Count -gt 0) { Invoke-DeviceShell "settings put secure enabled_accessibility_services $($others -join ':')" | Out-Null }
+    else { Invoke-DeviceShell "settings delete secure enabled_accessibility_services" | Out-Null }
     Start-Sleep -Seconds 1
 }
+Enable-Expandroid
 Write-Host "Accessibility service enabled: $component"
 
 # ---------------------------------------------------------------- import config (IMPORT_CONFIG broadcast)
-$configFile = Join-Path $PSScriptRoot "test-config.yml"
-Invoke-Adb push $configFile /data/local/tmp/expandroid-test.yml | Out-Null
-$importScript = @"
-am broadcast -f 32 -a $appPackage.IMPORT_CONFIG -n $appPackage/$appPackage.ConfigImportReceiver --es config_string "`$(cat /data/local/tmp/expandroid-test.yml)"
-"@
-Set-Content -Path (Join-Path $env:TEMP "expandroid-import.sh") -Value $importScript -NoNewline
-Invoke-Adb push (Join-Path $env:TEMP "expandroid-import.sh") /data/local/tmp/expandroid-import.sh | Out-Null
-Write-Host (Invoke-DeviceShell "sh /data/local/tmp/expandroid-import.sh")
+function Invoke-DeviceScript([string]$script) {
+    # runs a multi-line sh script on the device (avoids host/adb/sh quoting problems)
+    $local = Join-Path $env:TEMP "expandroid-test.sh"
+    [System.IO.File]::WriteAllText($local, $script.Replace("`r`n", "`n"))
+    Invoke-Adb push $local /data/local/tmp/expandroid-test.sh | Out-Null
+    return Invoke-DeviceShell "sh /data/local/tmp/expandroid-test.sh"
+}
+function Push-Yaml([string]$yaml) {
+    $local = Join-Path $env:TEMP "expandroid-test.yml"
+    [System.IO.File]::WriteAllText($local, $yaml.Replace("`r`n", "`n"))
+    Invoke-Adb push $local /data/local/tmp/expandroid-test.yml | Out-Null
+}
+function Send-ImportFromShell([string]$yaml, [string]$token) {
+    # what Tasker's "Send Intent" does: an explicit broadcast with no sender identity
+    Push-Yaml $yaml
+    $tokenArg = if ($token) { "--es token '$token'" } else { "" }
+    Invoke-DeviceScript "am broadcast -f 32 -a $appPackage.IMPORT_CONFIG -n $appPackage/$appPackage.ConfigImportReceiver --es config_string `"`$(cat /data/local/tmp/expandroid-test.yml)`" $tokenArg"
+}
+function Send-ImportFromApp([string]$yaml, [string]$token) {
+    # the TestHost app sends it and (Android 14+) shares its identity; it is not on the allow-list
+    Push-Yaml $yaml
+    $tokenArg = if ($token) { "--es send_token '$token'" } else { "" }
+    Invoke-DeviceScript "am start -n $hostActivity --es send_config `"`$(cat /data/local/tmp/expandroid-test.yml)`" $tokenArg" | Out-Null
+}
+function Get-StoredRules { return ((& $adb shell run-as $appPackage cat files/keywords.json 2>$null) -join "`n") }
+
+Send-ImportFromShell ([System.IO.File]::ReadAllText((Join-Path $PSScriptRoot "test-config.yml"))) | Write-Host
 Start-Sleep -Seconds 2
-$stored = & $adb shell run-as $appPackage cat files/keywords.json 2>$null
+$stored = Get-StoredRules
 if ($stored -notmatch ":tst") { throw "Import did not reach keywords.json:`n$stored" }
 Write-Host "Config imported."
 
@@ -156,7 +199,7 @@ $results = [System.Collections.Generic.List[object]]::new()
 function Test-Case([string]$name, [scriptblock]$body) {
     Reset-Field
     try {
-        $outcome = & $body
+        $outcome = @(& $body)[-1]   # the last thing a test returns is its result
         $results.Add([pscustomobject]@{ Test = $name; Passed = $outcome.Passed; Detail = $outcome.Detail })
     }
     catch {
@@ -231,6 +274,121 @@ Test-Case "#63 locale date (%x with locale de-DE)" {
     Send-Text "d :lde"
     Expect "d $today"
 }
+
+# ---------------------------------------------------------------- regressions for closed issues
+Test-Case "#2 trigger after a line break expands" {
+    Send-Text "line1"
+    Invoke-DeviceShell "input keyevent KEYCODE_ENTER" | Out-Null
+    Send-Text ":tst"
+    Expect "line1`nTest passed"
+}
+
+Test-Case "#9 'll' does not replace the ll inside Hello" {
+    Send-Text "Hello there ll"
+    Expect "Hello there LILY"
+}
+
+Test-Case "#19 trigger containing commas" {
+    Send-Text "x ,,t"
+    Expect "x comma"
+}
+
+Test-Case "#4 negative date offset (yesterday)" {
+    $yesterday = (Invoke-DeviceShell 'date -d @$(( $(date +%s) - 86400 )) +%Y-%m-%d').Trim()
+    Send-Text "y :yday"
+    Expect "y $yesterday"
+}
+
+Test-Case "#38 trigger typed in the middle of text expands, caret stays after it" {
+    Send-Text "aaa bbb"
+    Wait-ForText "aaa bbb" | Out-Null
+    Invoke-DeviceShell "input keyevent 21 21 21 21" | Out-Null   # caret after "aaa"
+    Send-Text " :tst"
+    $mid = Wait-ForText "aaa Test passed bbb"
+    if ($mid -cne "aaa Test passed bbb") { return @{ Passed = $false; Detail = "got '$mid'" } }
+    Start-Sleep -Milliseconds 800
+    Send-Text "X"
+    Expect "aaa Test passedX bbb"
+}
+
+# ---------------------------------------------------------------- automatic import (Tasker / MacroDroid)
+$api = [int](Invoke-DeviceShell "getprop ro.build.version.sdk").Trim()
+$prefsFile = "shared_prefs/${appPackage}_preferences.xml"   # MAUI Preferences.Default = Android default shared preferences
+function Set-ImportSecret([string]$code) {
+    # the app caches preferences in memory, so stop it, edit the file, and let the service restart it
+    Disable-Expandroid
+    Invoke-DeviceShell "am force-stop $appPackage" | Out-Null
+    if ($code) {
+        $xml = "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>`n<map>`n    <string name=`"importToken`">$code</string>`n</map>`n"
+        $local = Join-Path $env:TEMP "expandroid-prefs.xml"
+        [System.IO.File]::WriteAllText($local, $xml)
+        Invoke-Adb push $local /data/local/tmp/expandroid-prefs.xml | Out-Null
+        Invoke-DeviceScript "cat /data/local/tmp/expandroid-prefs.xml | run-as $appPackage sh -c 'mkdir -p shared_prefs && cat > $prefsFile'" | Out-Null
+    }
+    else {
+        Invoke-DeviceScript "run-as $appPackage rm -f $prefsFile" | Out-Null
+    }
+    Enable-Expandroid
+}
+function Rule([string]$trigger, [string]$text) { "matches:`n  - trigger: `"$trigger`"`n    replace: `"$text`"`n" }
+function Expect-Imported([string]$trigger, [bool]$shouldExist) {
+    $deadline = (Get-Date).AddSeconds(6)
+    do {
+        $has = (Get-StoredRules) -match [regex]::Escape($trigger)
+        if ($has -eq $shouldExist) { break }
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $deadline)
+    return @{ Passed = ($has -eq $shouldExist); Detail = "$trigger stored: $has (expected $shouldExist)" }
+}
+
+Test-Case "Tasker import (no secret, no sender identity) applies without restart" {
+    Set-ImportSecret ""
+    Send-ImportFromShell (Rule ":tka" "TASKER A") | Out-Null
+    $stored = Expect-Imported ":tka" $true
+    if (-not $stored.Passed) { return $stored }
+    Reset-Field
+    Send-Text "t :tka"
+    Expect "t TASKER A"
+}
+
+if ($api -ge 34) {
+    Test-Case "identified sender not on the allow-list is rejected (Android 14+)" {
+        Send-ImportFromApp (Rule ":tkb" "B") ""
+        Start-Sleep -Seconds 3
+        Expect-Imported ":tkb" $false
+    }
+}
+
+Test-Case "with a secret set, import without the token is rejected" {
+    Set-ImportSecret "s3cret-code"
+    Send-ImportFromShell (Rule ":tkc" "C") "" | Out-Null
+    Start-Sleep -Seconds 3
+    Expect-Imported ":tkc" $false
+}
+
+Test-Case "with a secret set, a wrong token is rejected" {
+    Send-ImportFromShell (Rule ":tkd" "D") "wrong-code" | Out-Null
+    Start-Sleep -Seconds 3
+    Expect-Imported ":tkd" $false
+}
+
+Test-Case "with a secret set, Tasker with the right token imports and expands" {
+    Send-ImportFromShell (Rule ":tke" "TASKER E") "s3cret-code" | Out-Null
+    $stored = Expect-Imported ":tke" $true
+    if (-not $stored.Passed) { return $stored }
+    Reset-Field
+    Send-Text "t :tke"
+    Expect "t TASKER E"
+}
+
+if ($api -ge 34) {
+    Test-Case "identified sender with the right token is accepted (Android 14+)" {
+        Send-ImportFromApp (Rule ":tkf" "F") "s3cret-code"
+        Expect-Imported ":tkf" $true
+    }
+}
+
+Set-ImportSecret ""   # leave the device as we found it
 
 # ---------------------------------------------------------------- summary
 $failed = @($results | Where-Object { -not $_.Passed }).Count
