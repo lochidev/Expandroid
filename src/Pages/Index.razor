@@ -530,24 +530,28 @@
                     Matches = new List<Match>(),
                     Global_vars = globalVars
                 };
+            // Issue #50: export copies. Converting the live rules in place switched the
+            // running service to strftime formats (wrong dates until restart) and a later
+            // "Make sure to save!" stored the converted formats for good.
             foreach (var item in dict)
             {
-                if (item.Value.Replace is not null)
+                Match exported = JsonSerializer.Deserialize<Match>(JsonSerializer.Serialize(item.Value));
+                if (exported.Replace is not null)
                 {
-                    item.Value.Replace = item.Value.Replace.Replace("\\n", Environment.NewLine);
-                    if (item.Value.Vars is not null)
+                    exported.Replace = exported.Replace.Replace("\\n", Environment.NewLine);
+                    if (exported.Vars is not null)
                     {
-                        foreach (var x in item.Value.Vars)
+                        foreach (var x in exported.Vars)
                         {
-                            if (x.Type == "date")
+                            if (x.Type == "date" && x.Params is not null)
                             {
-                                x.Params.Format = Utils.GetOriginalFormat(x.Params.Format);
+                                x.Params.Format = Utils.ToEspansoFormat(x.Params.Format);
                             }
                         }
                     }
 
                 }
-                dictWrapper.Matches.Add(item.Value);
+                dictWrapper.Matches.Add(exported);
             }
             if (await dialogService.DisplayConfirmAsync("Choose format!", "Select yml if this is an espanso config", "Json", "Yml"))
             {
