@@ -440,6 +440,12 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             {
                 string replace = match.Replace;
                 int triggerIndex = expansionStr.IndexOf(text);
+                // Issue #69: "text" is the last token of the field, i.e. what the user just typed.
+                // IndexOf finds the FIRST occurrence, which can sit inside an earlier word
+                // ("mila" inside "assimila"): the replacement then started there and replaced
+                // every later occurrence too, and word-boundary checks looked at the wrong spot.
+                // The last occurrence is always the token being typed.
+                triggerIndex = expansionStr.LastIndexOf(text);
                 // echo, random, clipboard and date only supported
                 if (match.Word)
                 {
@@ -455,6 +461,23 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                     else if (!_separators.Contains(expansionStr[triggerIndex - 1].ToString()) || !_separators.Contains(expansionStr[triggerIndex + text.Length].ToString()))
                     {
                         return;
+                    }
+                }
+                // Issue #69: espanso's one-sided word boundaries (left_word / right_word).
+                // "word: true" already checks both sides above, so only run when it is off.
+                if (!match.Word && (match.Left_Word || match.Right_Word))
+                {
+                    if (match.Left_Word && triggerIndex > 0 && !IsWordSeparator(expansionStr[triggerIndex - 1]))
+                    {
+                        return;
+                    }
+                    if (match.Right_Word)
+                    {
+                        int afterIndex = triggerIndex + text.Length;
+                        if (afterIndex >= expansionStr.Length || !IsWordSeparator(expansionStr[afterIndex]))
+                        {
+                            return;
+                        }
                     }
                 }
                 if (!string.IsNullOrEmpty(match.Form))
@@ -684,6 +707,12 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             node?.Dispose();
             root?.Dispose();
         }
+    }
+
+    // Issue #69: same separator set that "word: true" uses.
+    private static bool IsWordSeparator(char c)
+    {
+        return _separators.Contains(c.ToString());
     }
 
     private void AddTextView(LinearLayout row, string word)
