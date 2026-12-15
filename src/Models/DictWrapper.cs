@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Serialization;
+using YamlDotNet.Serialization;
 
 namespace Expandroid.Models
 {
@@ -31,6 +32,7 @@ namespace Expandroid.Models
             Form_Fields = og.Form_Fields;
             Left_Word = og.Left_Word;
             Right_Word = og.Right_Word;
+            Enabled = og.Enabled;
         }
         public string Trigger { get; set; }
         public string Replace { get; set; }
@@ -42,6 +44,11 @@ namespace Expandroid.Models
         // espanso's one-sided boundaries (issue #69). Serialised as left_word / right_word in YAML.
         public bool Left_Word { get; set; } = false;
         public bool Right_Word { get; set; } = false;
+        // Issue #62: lets a rule be switched off without deleting it. Kept in the app's JSON
+        // (keywords.json and JSON export) but not written to YAML, so .yml exports stay valid
+        // espanso configs (espanso has no such field).
+        [YamlIgnore]
+        public bool Enabled { get; set; } = true;
     }
     public class Var
     {
