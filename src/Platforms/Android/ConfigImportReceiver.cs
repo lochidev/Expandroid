@@ -11,13 +11,53 @@ using YamlDotNet.Serialization.NamingConventions;
 [IntentFilter(new[] { "com.dingleinc.texttoolspro.IMPORT_CONFIG" })]
 public class ConfigImportReceiver : BroadcastReceiver
 {
-    //// Tasker and MacroDroid package names
-    //private static readonly string[] AllowedPackages = new[]
-    //{
-    //    "net.dinglisch.android.taskerm",    // Tasker
-    //    "com.arlosoft.macrodroid",           // MacroDroid
-    //    "com.dingleinc.texttoolspro"
-    //};
+    // Tasker and MacroDroid package names (restored allow-list, see IsSenderAllowed)
+    private static readonly string[] AllowedPackages = new[]
+    {
+        "net.dinglisch.android.taskerm",    // Tasker
+        "com.arlosoft.macrodroid",           // MacroDroid
+        "com.dingleinc.texttoolspro"
+    };
+    // Name of the optional shared secret (set in the app; passed by Tasker as the "token" extra).
+    public const string ImportTokenPreference = "importToken";
+    public const string ImportTokenExtra = "token";
+
+    // Decides whether this broadcast may replace the config.
+    // The old Binder.CallingUid check (kept commented out in OnReceive) cannot work: OnReceive
+    // does not run inside a binder call from the sender, so CallingUid is always Expandroid's own
+    // uid and every sender passed. What does work:
+    //  - Android 14+: SentFromPackage names the sender, but only if it opted in to share its
+    //    identity (BroadcastOptions.setShareIdentityEnabled). Tasker/MacroDroid normally don't.
+    //  - A secret the user sets in Expandroid and passes from Tasker as the "token" extra.
+    // Rules: an allow-listed sender, or a matching token, is accepted. If a token is configured,
+    // anything else is rejected. Without a token, an identified sender that is not on the list is
+    // rejected and an unidentified sender is accepted (the behaviour before this change, so
+    // existing Tasker setups keep working).
+    private string IsSenderAllowed(Intent intent)
+    {
+        string sender = null;
+        if (OperatingSystem.IsAndroidVersionAtLeast(34))
+        {
+            sender = SentFromPackage;
+        }
+        if (sender is not null && AllowedPackages.Contains(sender))
+        {
+            return null;
+        }
+        string expected = Microsoft.Maui.Storage.Preferences.Default.Get(ImportTokenPreference, "");
+        if (!string.IsNullOrEmpty(expected))
+        {
+            string given = intent.GetStringExtra(ImportTokenExtra) ?? "";
+            bool match = System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(given), System.Text.Encoding.UTF8.GetBytes(expected));
+            return match ? null : "rejected: missing or wrong token";
+        }
+        if (sender is not null)
+        {
+            return "rejected: sender not allowed (" + sender + ")";
+        }
+        return null;
+    }
     private void SendMessage(string cmd, Match value)
     {
         _ = WeakReferenceMessenger.Default.Send(new AcServiceMessage((cmd, value)));
@@ -32,6 +72,15 @@ public class ConfigImportReceiver : BroadcastReceiver
             //var packages = pm.GetPackagesForUid(callingUid);
             //if (packages == null || !packages.Any(pkg => AllowedPackages.Contains(pkg)))
             //    return;
+            string rejection = IsSenderAllowed(intent);
+            if (rejection is not null)
+            {
+                Android.Util.Log.Warn("Expandroid", "IMPORT_CONFIG " + rejection);
+                Intent rejectedIntent = new("com.dingleinc.texttoolspro.CONFIG_RESULT");
+                _ = rejectedIntent.PutExtra("status", rejection);
+                context.SendBroadcast(rejectedIntent);
+                return;
+            }
             string configStr = intent.GetStringExtra("config_string");
             if (!string.IsNullOrEmpty(configStr))
             {
