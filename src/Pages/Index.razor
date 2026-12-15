@@ -78,6 +78,10 @@
                         <MudButton @onclick="() => AddPreBuiltVar(0)" Color="Color.Primary" Variant="Variant.Outlined">Add variable</MudButton>
                     </MudStack>
                     <MudStack class="mt-1" Justify="@Justify.SpaceBetween" Row="true">
+                        <MudText>Date today (phone's format)</MudText>
+                        <MudButton @onclick="() => AddPreBuiltVar(5)" Color="Color.Primary" Variant="Variant.Outlined">Add variable</MudButton>
+                    </MudStack>
+                    <MudStack class="mt-1" Justify="@Justify.SpaceBetween" Row="true">
                         <MudText>Date yesterday</MudText>
                         <MudButton @onclick="() => AddPreBuiltVar(1)" Color="Color.Primary" Variant="Variant.Outlined">Add variable</MudButton>
                     </MudStack>
@@ -104,6 +108,7 @@
                             <MudTextField @bind-Value="currentVar.Params.Format" T="string" Label="Format" />
                             <MudTextField @bind-Value="currentVar.Params.Echo" T="string" Label="Echo" />
                             <MudTextField @bind-Value="currentVar.Params.Offset" T="long" Label="Offset" />
+                            <MudTextField @bind-Value="currentVar.Params.Locale" T="string" Label="Locale (optional, e.g. en-US)" HelperText="Dates only. Empty = phone's language. %x / %X in Format = that locale's date / time." />
                         </MudExpansionPanel>
                     </MudExpansionPanels>
                     <div class="d-flex justify-center">
@@ -347,6 +352,19 @@
                 break;
             case 4:
                 currentMatch.Replace += " $|$";
+                break;
+            case 5:
+                // Issue #63: "%x" follows the phone's regional date format at expansion time.
+                currentMatch.Vars.Add(new()
+                    {
+                        Name = "datelocal",
+                        Type = "date",
+                        Params = new()
+                        {
+                            Format = "%x"
+                        }
+                    });
+                currentMatch.Replace += " {{datelocal}}";
                 break;
 
         }

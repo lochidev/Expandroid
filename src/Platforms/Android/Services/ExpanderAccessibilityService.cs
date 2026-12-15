@@ -765,6 +765,14 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
         {
             if (item.Type is not null)
             {
+                // Issues #27 / #63: date variables with an espanso "locale", or the %x / %X
+                // locale tokens, are formatted for that culture. Others use the path below.
+                if (item.Type == "date" && item.Params is not null &&
+                    (!string.IsNullOrWhiteSpace(item.Params.Locale) || Utils.HasLocaleTokens(item.Params.Format)))
+                {
+                    string localDate = Utils.FormatDate(DateTime.Now + TimeSpan.FromSeconds(item.Params.Offset), item.Params.Format, item.Params.Locale);
+                    return replace.Replace(WrapName(item.Name), localDate);
+                }
                 switch (item.Type)
                 {
                     case "echo":

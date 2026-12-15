@@ -73,6 +73,7 @@ namespace Expandroid.Models
             Offset = og.Offset;
             Cmd = og.Cmd;
             Choices = og.Choices;
+            Locale = og.Locale;
         }
         public string Echo { get; set; }
         public string Format { get; set; }
@@ -80,5 +81,8 @@ namespace Expandroid.Models
         public string Cmd { get; set; }
         public string Layout { get; set; }
         public List<string> Choices { get; set; }
+        // Issues #27 / #63: espanso's optional "locale" for date variables, e.g. "en-US" or "de-DE".
+        // Empty means the phone's language settings.
+        public string Locale { get; set; }
     }
 }

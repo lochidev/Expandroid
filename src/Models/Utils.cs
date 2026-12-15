@@ -28,6 +28,47 @@
             format = format.Replace("%r", "hh:mm:ss tt");
             return format;
         }
+        // Issues #27 / #63: resolve an espanso "locale" (en-US or en_US) to a culture.
+        // Unknown or empty values fall back to the phone's own settings.
+        public static System.Globalization.CultureInfo GetCulture(string locale)
+        {
+            if (string.IsNullOrWhiteSpace(locale))
+            {
+                return System.Globalization.CultureInfo.CurrentCulture;
+            }
+            try
+            {
+                return System.Globalization.CultureInfo.GetCultureInfo(locale.Trim().Replace('_', '-'));
+            }
+            catch (System.Globalization.CultureNotFoundException)
+            {
+                return System.Globalization.CultureInfo.CurrentCulture;
+            }
+        }
+
+        // Issue #63: "%x" = the locale's short date, "%X" = the locale's time (strftime meaning).
+        // They are kept as-is in the stored format and only resolved when expanding, so exports
+        // stay portable and the result follows the phone's (or the rule's) locale.
+        public static bool HasLocaleTokens(string format)
+        {
+            return format is not null && (format.Contains("%x") || format.Contains("%X"));
+        }
+        public static string ExpandLocaleTokens(string format, System.Globalization.CultureInfo culture)
+        {
+            if (format is null)
+            {
+                return format;
+            }
+            return format
+                .Replace("%x", culture.DateTimeFormat.ShortDatePattern)
+                .Replace("%X", culture.DateTimeFormat.LongTimePattern);
+        }
+        // Formats a date variable the way the service does, honouring Locale and %x / %X.
+        public static string FormatDate(DateTime when, string format, string locale)
+        {
+            System.Globalization.CultureInfo culture = GetCulture(locale);
+            return when.ToString(ExpandLocaleTokens(format, culture), culture);
+        }
         public static string GetOriginalFormat(string format)
         {
             format = format.Replace("yyyy", "%Y");
