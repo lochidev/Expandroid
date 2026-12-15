@@ -46,6 +46,10 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
     // Issue #38: caret position to restore after an expansion made in the middle of the text
     // (-1 = default behaviour: caret at the "$|$" marker or at the end).
     private int _caretAfterExpansion = -1;
+    // The exact field text Expandroid wrote. The early caret move is only allowed while the field
+    // still shows exactly that text (the late-applied SetText case); once the user has typed
+    // anything, a "$|$" in the field is just text.
+    private string _cursorPendingText = null;
 
     public override void OnCreate()
     {
@@ -712,6 +716,7 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             if (og.Contains(CursorStr))
             {
                 _cursorPendingUntil = DateTime.UtcNow.AddMilliseconds(CursorPendingWindowMs);
+                _cursorPendingText = og;
             }
 
             // --------------------------------------------------
@@ -784,6 +789,11 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
     {
         // Issue #61: ignore "$|$" markers that Expandroid did not just insert.
         if (sendIfCursorFound && DateTime.UtcNow > _cursorPendingUntil)
+        {
+            sendIfCursorFound = false;
+        }
+        // Issue #61: ...and only while the field still holds exactly what we inserted.
+        if (sendIfCursorFound && og != _cursorPendingText)
         {
             sendIfCursorFound = false;
         }
