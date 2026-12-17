@@ -82,3 +82,17 @@ a, .btn-link {
         padding-left: env(safe-area-inset-left);
     }
 }
+
+/* Issue #62: dim rules that are switched off */
+.rule-disabled {
+    opacity: 0.55;
+}
+
+/* Issue #31: long triggers/values wrap inside their card instead of overflowing it,
+   and keep the line breaks of multi-line values. */
+.wrap-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    min-width: 0;
+}
