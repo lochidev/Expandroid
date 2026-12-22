@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Serialization;
+using YamlDotNet.Serialization;
 
 namespace Expandroid.Models
 {
@@ -29,6 +30,9 @@ namespace Expandroid.Models
             Word = og.Word;
             Form = og.Form;
             Form_Fields = og.Form_Fields;
+            Left_Word = og.Left_Word;
+            Right_Word = og.Right_Word;
+            Enabled = og.Enabled;
         }
         public string Trigger { get; set; }
         public string Replace { get; set; }
@@ -37,6 +41,14 @@ namespace Expandroid.Models
         public string Form { get; set; }
         public Dictionary<string, FormOption> Form_Fields { get; set; }
         public bool Word { get; set; } = false;
+        // espanso's one-sided boundaries (issue #69). Serialised as left_word / right_word in YAML.
+        public bool Left_Word { get; set; } = false;
+        public bool Right_Word { get; set; } = false;
+        // Issue #62: lets a rule be switched off without deleting it. Kept in the app's JSON
+        // (keywords.json and JSON export) but not written to YAML, so .yml exports stay valid
+        // espanso configs (espanso has no such field).
+        [YamlIgnore]
+        public bool Enabled { get; set; } = true;
     }
     public class Var
     {
@@ -61,6 +73,7 @@ namespace Expandroid.Models
             Offset = og.Offset;
             Cmd = og.Cmd;
             Choices = og.Choices;
+            Locale = og.Locale;
         }
         public string Echo { get; set; }
         public string Format { get; set; }
@@ -68,5 +81,8 @@ namespace Expandroid.Models
         public string Cmd { get; set; }
         public string Layout { get; set; }
         public List<string> Choices { get; set; }
+        // Issues #27 / #63: espanso's optional "locale" for date variables, e.g. "en-US" or "de-DE".
+        // Empty means the phone's language settings.
+        public string Locale { get; set; }
     }
 }

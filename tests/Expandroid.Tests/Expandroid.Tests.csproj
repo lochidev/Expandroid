@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Unit tests for the platform-independent parts of Expandroid (src/Models).
+    The model files are linked, not copied, so the tests always run against the app's own code.
+    Run:  dotnet test tests/Expandroid.Tests
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>Expandroid.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Models\Utils.cs" Link="Linked\Utils.cs" />
+    <Compile Include="..\..\src\Models\DictWrapper.cs" Link="Linked\DictWrapper.cs" />
+    <None Include="..\..\examples\config.yml" Link="TestData\config.yml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="MSTest" Version="4.5.3" />
+    <!-- Same version as the app (src/Expandroid.csproj) so YAML behaves identically. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.1" />
+  </ItemGroup>
+
+</Project>
+

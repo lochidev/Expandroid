@@ -34,10 +34,33 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
     private LinearLayout rowContainer;
     private string previousOriginal = "";
     private string previousExpansion = "";
+    // When previousExpansion was written, to tell an editor's own clean-up from a user backspace.
+    private DateTime _previousExpansionAt = DateTime.MinValue;
+    private const int EditorNormaliseWindowMs = 600;
     private string formExpansion = "";
     private string formKey = "";
     private bool skipNextFormEvent = false;
     private int skipCount = 0;
+    // Issue #61: "$|$" may legitimately appear in a field (for example while editing an espanso
+    // .yml file). Only move the caret onto a marker when Expandroid itself just inserted one;
+    // otherwise every edit would select the nearest "$|$" and the next keystroke would delete it.
+    private const double CursorPendingWindowMs = 3000;
+    private DateTime _cursorPendingUntil = DateTime.MinValue;
+    // Issue #38: caret position to restore after an expansion made in the middle of the text
+    // (-1 = default behaviour: caret at the "$|$" marker or at the end).
+    private int _caretAfterExpansion = -1;
+    // The exact field text Expandroid wrote. The early caret move is only allowed while the field
+    // still shows exactly that text (the late-applied SetText case); once the user has typed
+    // anything, a "$|$" in the field is just text.
+    private string _cursorPendingText = null;
+    // Issue #50: some editors (web views / rich-text, e.g. Notesnook) apply ACTION_SET_TEXT late and
+    // put the caret back at position 0, so the next keystroke lands at the start of the field.
+    // After an expansion we remember the text we wrote and where the caret belongs, and place the
+    // caret once more on the follow-up event if the field still shows exactly that text.
+    private const double CaretRetryWindowMs = 3000;
+    private string _caretRetryText = null;
+    private int _caretRetryPos = -1;
+    private DateTime _caretRetryUntil = DateTime.MinValue;
 
     public override void OnCreate()
     {
@@ -397,6 +420,12 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             {
                 return;
             }
+            // Issue #50: follow-up event for our own SetText -> put the caret back where it belongs.
+            if (_caretRetryText is not null && expansionStr == _caretRetryText && DateTime.UtcNow <= _caretRetryUntil)
+            {
+                RetryCaret(e, _caretRetryPos);
+                _caretRetryText = null;
+            }
 
             string original = expansionStr; //not modified
             CheckAndUpdateCursorArgs(expansionStr, sendIfCursorFound: true, e);
@@ -404,6 +433,16 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             bool send = false;
             bool storeOriginal = true;
             string text = arr[^1];
+            // Issue #38 (fixed in 7.1.0, lost in the 7.3 rewrite): when the caret is inside the
+            // text, the trigger is the word just before the caret, not the last word of the field.
+            int caret = GetCaretPosition(e);
+            bool caretInside = caret > 0 && caret < expansionStr.Length;
+            if (caretInside)
+            {
+                string[] beforeCaret = expansionStr[..caret].Split(_separators, StringSplitOptions.RemoveEmptyEntries);
+                text = beforeCaret.Length > 0 ? beforeCaret[^1] : "";
+            }
+            _caretAfterExpansion = -1;
             if (previousOriginal == original)
             {
                 return;
@@ -414,6 +453,16 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                 storeOriginal = true;
                 send = true;
                 formExpansion = "";
+            }
+            else if (previousExpansion.Length > 1 && previousExpansion.EndsWith('\n') && previousExpansion[..^1] == original &&
+                (DateTime.UtcNow - _previousExpansionAt).TotalMilliseconds < EditorNormaliseWindowMs)
+            {
+                // Rich text editors (e.g. Notesnook) drop a trailing newline right after SetText.
+                // That looks exactly like "backspace right after the expansion" (the undo below) and
+                // used to put the trigger back, which re-opened forms ending in a newline. Accept the
+                // editor's text instead; a real backspace later is compared against it and still undoes.
+                previousExpansion = original;
+                return;
             }
             else if (previousExpansion != "" && previousExpansion[..^1] == original)
             {
@@ -433,8 +482,24 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             }
             else if (dict.TryGetValue(text, out Match match))
             {
+                // Issue #62: rules can be switched off in the app without deleting them.
+                if (!match.Enabled)
+                {
+                    return;
+                }
                 string replace = match.Replace;
                 int triggerIndex = expansionStr.IndexOf(text);
+                // Issue #69: "text" is the last token of the field, i.e. what the user just typed.
+                // IndexOf finds the FIRST occurrence, which can sit inside an earlier word
+                // ("mila" inside "assimila"): the replacement then started there and replaced
+                // every later occurrence too, and word-boundary checks looked at the wrong spot.
+                // The last occurrence is always the token being typed.
+                triggerIndex = expansionStr.LastIndexOf(text);
+                // Issue #38: typed in the middle -> the occurrence just before the caret.
+                if (caretInside)
+                {
+                    triggerIndex = expansionStr[..caret].LastIndexOf(text);
+                }
                 // echo, random, clipboard and date only supported
                 if (match.Word)
                 {
@@ -450,6 +515,23 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                     else if (!_separators.Contains(expansionStr[triggerIndex - 1].ToString()) || !_separators.Contains(expansionStr[triggerIndex + text.Length].ToString()))
                     {
                         return;
+                    }
+                }
+                // Issue #69: espanso's one-sided word boundaries (left_word / right_word).
+                // "word: true" already checks both sides above, so only run when it is off.
+                if (!match.Word && (match.Left_Word || match.Right_Word))
+                {
+                    if (match.Left_Word && triggerIndex > 0 && !IsWordSeparator(expansionStr[triggerIndex - 1]))
+                    {
+                        return;
+                    }
+                    if (match.Right_Word)
+                    {
+                        int afterIndex = triggerIndex + text.Length;
+                        if (afterIndex >= expansionStr.Length || !IsWordSeparator(expansionStr[afterIndex]))
+                        {
+                            return;
+                        }
                     }
                 }
                 if (!string.IsNullOrEmpty(match.Form))
@@ -583,6 +665,14 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                     {
                         string end = expansionStr[triggerIndex..].Replace(text, replace);
                         expansionStr = expansionStr[..triggerIndex] + end;
+                        // Issues #38 / #9: replace only the occurrence that was typed. The two lines
+                        // above also replace every later occurrence of the trigger text, e.g. the
+                        // same word again after the caret. (Here expansionStr was still == original.)
+                        expansionStr = original[..triggerIndex] + replace + original[(triggerIndex + text.Length)..];
+                        if (caretInside && !replace.Contains(CursorStr))
+                        {
+                            _caretAfterExpansion = triggerIndex + replace.Length;
+                        }
                         send = true;
                     }
                 }
@@ -594,6 +684,7 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                 {
                     previousOriginal = original;
                     previousExpansion = expansionStr;
+                    _previousExpansionAt = DateTime.UtcNow;
                 }
                 else
                 {
@@ -648,6 +739,21 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
 
             _ = node.PerformAction(Android.Views.Accessibility.Action.SetText, TextArgs);
 
+            // Issue #61: remember that we just inserted a caret marker, so the follow-up
+            // text event (some apps apply SetText late) may still place the caret on it.
+            if (og.Contains(CursorStr))
+            {
+                _cursorPendingUntil = DateTime.UtcNow.AddMilliseconds(CursorPendingWindowMs);
+                _cursorPendingText = og;
+            }
+            // Issue #50: remember where the caret belongs (markers are handled by #61's path above).
+            if (!og.Contains(CursorStr))
+            {
+                _caretRetryText = og;
+                _caretRetryPos = _caretAfterExpansion >= 0 && _caretAfterExpansion <= og.Length ? _caretAfterExpansion : og.Length;
+                _caretRetryUntil = DateTime.UtcNow.AddMilliseconds(CaretRetryWindowMs);
+            }
+
             // --------------------------------------------------
             // REFRESH + CURSOR HANDLING
             // --------------------------------------------------
@@ -657,6 +763,15 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
                     og,
                     sendIfCursorFound: false,
                     e);
+
+                // Issue #38: after an expansion in the middle of the text, keep the caret right
+                // after the inserted text instead of moving it to the end of the field.
+                if (_caretAfterExpansion >= 0 && _caretAfterExpansion <= og.Length && !og.Contains(CursorStr))
+                {
+                    CursorArgs.PutInt(AccessibilityNodeInfo.ActionArgumentSelectionStartInt, _caretAfterExpansion);
+                    CursorArgs.PutInt(AccessibilityNodeInfo.ActionArgumentSelectionEndInt, _caretAfterExpansion);
+                }
+                _caretAfterExpansion = -1;
 
                 _ = node.PerformAction(
                     Android.Views.Accessibility.Action.SetSelection,
@@ -674,6 +789,58 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
         }
     }
 
+    // Issue #50: place the caret on the event's field (or the focused field when the event has none).
+    private void RetryCaret(AccessibilityEvent e, int position)
+    {
+        AccessibilityNodeInfo node = null;
+        AccessibilityNodeInfo root = null;
+        try
+        {
+            node = e?.Source;
+            if (node == null)
+            {
+                root = RootInActiveWindow;
+                node = root == null ? null : FindFocusedEditText(root);
+            }
+            if (node == null)
+            {
+                return;
+            }
+            var args = new Bundle();
+            args.PutInt(AccessibilityNodeInfo.ActionArgumentSelectionStartInt, position);
+            args.PutInt(AccessibilityNodeInfo.ActionArgumentSelectionEndInt, position);
+            _ = node.PerformAction(Android.Views.Accessibility.Action.SetSelection, args);
+        }
+        catch (Exception)
+        {
+        }
+        finally
+        {
+            node?.Dispose();
+            root?.Dispose();
+        }
+    }
+
+    // Issue #38: caret position in the field that raised the event, or -1 if unknown.
+    private static int GetCaretPosition(AccessibilityEvent e)
+    {
+        try
+        {
+            using AccessibilityNodeInfo source = e?.Source;
+            return source?.TextSelectionStart ?? -1;
+        }
+        catch (Exception)
+        {
+            return -1;
+        }
+    }
+
+    // Issue #69: same separator set that "word: true" uses.
+    private static bool IsWordSeparator(char c)
+    {
+        return _separators.Contains(c.ToString());
+    }
+
     private void AddTextView(LinearLayout row, string word)
     {
         _ = row.Post(() =>
@@ -687,6 +854,16 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
 
     private void CheckAndUpdateCursorArgs(string og, bool sendIfCursorFound, AccessibilityEvent e)
     {
+        // Issue #61: ignore "$|$" markers that Expandroid did not just insert.
+        if (sendIfCursorFound && DateTime.UtcNow > _cursorPendingUntil)
+        {
+            sendIfCursorFound = false;
+        }
+        // Issue #61: ...and only while the field still holds exactly what we inserted.
+        if (sendIfCursorFound && og != _cursorPendingText)
+        {
+            sendIfCursorFound = false;
+        }
         int startIndex = og.IndexOf(CursorStr);
         CursorArgs.Remove(AccessibilityNodeInfo.ActionArgumentSelectionStartInt);
         CursorArgs.Remove(AccessibilityNodeInfo.ActionArgumentSelectionEndInt);
@@ -697,6 +874,8 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             if (sendIfCursorFound)
             {
                 _ = e.Source.PerformAction(Android.Views.Accessibility.Action.SetSelection, CursorArgs);
+                // Issue #61: the pending marker has been handled; stop selecting markers.
+                _cursorPendingUntil = DateTime.MinValue;
             }
         }
         else
@@ -712,6 +891,14 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
         {
             if (item.Type is not null)
             {
+                // Issues #27 / #63: date variables with an espanso "locale", or the %x / %X
+                // locale tokens, are formatted for that culture. Others use the path below.
+                if (item.Type == "date" && item.Params is not null &&
+                    (!string.IsNullOrWhiteSpace(item.Params.Locale) || Utils.HasLocaleTokens(item.Params.Format)))
+                {
+                    string localDate = Utils.FormatDate(DateTime.Now + TimeSpan.FromSeconds(item.Params.Offset), item.Params.Format, item.Params.Locale);
+                    return replace.Replace(WrapName(item.Name), localDate);
+                }
                 switch (item.Type)
                 {
                     case "echo":
@@ -786,6 +973,16 @@ public class ExpanderAccessibilityservice : AccessibilityService, Android.Views.
             rowContainer = floatView.FindViewById<LinearLayout>(Microsoft.Maui.Resource.Id.rowContainer);
             windowManager = GetSystemService(WindowService).JavaCast<IWindowManager>();
         }
+    }
+
+    // Android re-creates the service when it rebinds it (service switched off and on, process
+    // restarted, an automation tool connecting). Without this the old instance stayed registered
+    // with WeakReferenceMessenger, kept its own copy of the rules and kept answering the app's
+    // messages, so instances piled up.
+    public override void OnDestroy()
+    {
+        WeakReferenceMessenger.Default.UnregisterAll(this);
+        base.OnDestroy();
     }
 
     public override bool OnUnbind(Intent intent)
